@@ -13,10 +13,16 @@ export interface SaveData {
 }
 export const saveKey=(context:District)=>`cerea-save-${context.district.id}`;
 const hashText=(data:string)=>{let hash=2166136261;for(const c of data)hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;return hash.toString(16);};
+const mapSignatures=new WeakMap<District,string>();
+const legacyMapSignatures=new WeakMap<District,string>();
 /** The map a save belongs to. A streamed map's tile file list (sizes) is delivery, not map content, so it is left out. */
 export function mapSignature(context:District){
+ const cached=mapSignatures.get(context);
+ if(cached!==undefined)return cached;
  const {streaming,...district}=context.district;
- return hashText(JSON.stringify(streaming?{...district,streaming:{...streaming,tiles:undefined}}:district));
+ const signature=hashText(JSON.stringify(streaming?{...district,streaming:{...streaming,tiles:undefined}}:district));
+ mapSignatures.set(context,signature);
+ return signature;
 }
 /** Signatures earlier builds wrote: the whole district including tile sizes, and maps whose tiles were since regenerated. */
 const supersededSignatures:Record<string,string[]>={
@@ -27,7 +33,17 @@ const supersededSignatures:Record<string,string[]>={
  "lower-verona":["fabb226f","aabb8738"],
  "verona":["6834cb33"],
 };
-const matchesMap=(context:District,map:unknown)=>map===mapSignature(context)||map===hashText(JSON.stringify(context.district))||(supersededSignatures[context.district.id]??[]).includes(map as string);
+function matchesMap(context:District,map:unknown){
+ if(typeof map!=='string')return false;
+ if((supersededSignatures[context.district.id]??[]).includes(map)||map===mapSignature(context))return true;
+ if(!context.district.streaming)return false;
+ let legacy=legacyMapSignatures.get(context);
+ if(legacy===undefined){
+  legacy=hashText(JSON.stringify(context.district));
+  legacyMapSignatures.set(context,legacy);
+ }
+ return map===legacy;
+}
 /** A save for the same district made with a different version of its map data. */
 export class MapVersionError extends Error {
  constructor(readonly saved:number,readonly current:number){super(`This save is for version ${saved} of this map; the game has version ${current}`);}
@@ -36,11 +52,13 @@ export const mapDataVersion=(context:District)=>context.district.dataVersion??1;
 /** Validate into fresh domain objects before changing the current game. 0.8 (version 1) saves migrate. */
 export function decodeSave(context:District,text:string):SaveData{
  const value=JSON.parse(text) as Omit<SaveData,'version'|'mission'>&{version:number;mission:MissionSnapshot|LegacyMissionSnapshot};
- if(value&&value.district===context.district.id&&!matchesMap(context,value.map)){
+ const sameDistrict=value?.district===context.district.id;
+ const mapMatches=sameDistrict&&matchesMap(context,value.map);
+ if(sameDistrict&&!mapMatches){
   const saved=Number.isSafeInteger(value.dataVersion)?value.dataVersion!:1;
   if(saved!==mapDataVersion(context))throw new MapVersionError(saved,mapDataVersion(context));
  }
- if(!value||(value.version!==1&&value.version!==SAVE_VERSION)||value.district!==context.district.id||!matchesMap(context,value.map)||typeof value.savedAt!=='string'||!Number.isFinite(Date.parse(value.savedAt)))throw new Error('This save belongs to a different map or game version');
+ if(!value||(value.version!==1&&value.version!==SAVE_VERSION)||!mapMatches||typeof value.savedAt!=='string'||!Number.isFinite(Date.parse(value.savedAt)))throw new Error('This save belongs to a different map or game version');
  const c=value.car,b=context.district.bounds;
  if(!c||![c.x,c.z,c.heading,c.speed,c.steering].every(Number.isFinite)||c.x<b.minX+1||c.x>b.maxX-1||c.z<b.minZ+1||c.z>b.maxZ-1||
    Math.abs(c.steering)>1||!['D','R'].includes(c.gear)||(c.gear==='D'?c.speed<0:c.speed>0)||
