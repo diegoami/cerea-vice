@@ -26,8 +26,14 @@ const _electron={async launch(options){
 async function seedDispatch(page,seed=75){await page.addInitScript(seed=>{Math.random=()=>seed/4294967296;},seed);await page.reload();}
 const frames=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 const settled=page=>page.waitForFunction(()=>/STOP/.test(document.querySelector('#stop-state').textContent));
-/** Stop, deliberately request the fare list, and wait past its first frame, which ignores carried-over presses. */
-async function requestFares(page,key='o'){await settled(page);await page.keyboard.press(key);await page.locator('.fare-board').waitFor();await frames(page);}
+/** Wait for driving input to resume after a menu closes, then request the stopped fare list. */
+async function requestFares(page,key='o'){
+ await settled(page);
+ await frames(page);
+ await page.keyboard.press(key);
+ await page.locator('.fare-board').waitFor();
+ await frames(page);
+}
 async function takeFare(page,index=0){await requestFares(page);await page.locator('[data-fare-offer]').nth(index).click();await page.locator('[data-fare=accept]').click();await page.locator('#overlay').waitFor({state:'hidden'});}
 const listed=page=>page.locator('[data-fare-offer]').allInnerTexts();
 /** Supported window sizes, from the desktop minimum to full HD. */
