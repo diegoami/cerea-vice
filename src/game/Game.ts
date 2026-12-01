@@ -57,6 +57,8 @@ class Game {
   private readonly interior = new Cockpit(this.world.scene);
   private readonly input = new Input();
   private controlsPanel!:ControlsPanel;
+  private continueButton!:HTMLButtonElement;
+  private focusWorldChoice=false;
   private saveButton!:HTMLButtonElement;
   private saveStatus!:HTMLElement;
   private mainScreenButton!:HTMLButtonElement;
@@ -91,7 +93,7 @@ class Game {
   private fareMoveDelay = 0;
   private fareMoveDirection = 0;
 
-  constructor(root: HTMLElement) {
+  constructor(private readonly root: HTMLElement) {
     this.renderer.setPixelRatio(1);
     this.renderer.domElement.id = "viewport";
     this.renderer.domElement.tabIndex = -1;
@@ -103,23 +105,24 @@ class Game {
     this.restOverlay.id='rest-overlay';this.restOverlay.hidden=true;this.restOverlay.textContent='Resting · 8 hours';this.restOverlay.setAttribute('role','status');root.append(this.restOverlay);
     this.streamStatus.id="stream-status";this.streamStatus.hidden=true;this.streamStatus.setAttribute("role","status");root.append(this.streamStatus);
     if(this.timingPanel){this.timingPanel.id="performance-stats";this.timingPanel.setAttribute("aria-label","CPU profiling timings");root.append(this.timingPanel);}
-    this.hud = new Hud(root, () => this.activate(), () => this.requestInformation(),(choice,id)=>this.chooseFare(choice,id));
+    this.hud = new Hud(root, () => this.activate(), () => this.requestInformation(),(choice,id)=>this.chooseFare(choice,id),()=>this.hasSavedGame(),()=>this.load());
     let heardVolume=this.settings.volume;
     this.settingsPanel=new SettingsPanel(this.settings,()=>{this.resize();this.world.setDetail(this.settings.detail);
       // Changing the volume plays a short check tone, even on the paused screens.
-      if(this.settings.volume!==heardVolume){heardVolume=this.settings.volume;this.sound.preview(heardVolume);}});
+      if(this.settings.volume!==heardVolume){heardVolume=this.settings.volume;this.sound.preview(heardVolume);}},this.radio.available);
     this.controlsPanel=new ControlsPanel(this.input.bindings);
-    // Radio actions sit with the sound options; choosing a folder is a deliberate native dialog.
-    this.settingsPanel.addAction('Choose music folder…',()=>{if(!this.radio.available){this.radio.onChange();return;}void this.radio.choose().then(()=>{if(this.radio.playable)this.settingsPanel.apply({radio:true,radioSource:'folder'});});});
-    this.settingsPanel.addAction('Previous track',()=>this.radio.previous());
-    const radioStatus=document.createElement('p');radioStatus.setAttribute('role','status');radioStatus.className='save-status radio-status';
-    this.settingsPanel.addAction('Next track',()=>this.radio.next()).after(radioStatus);
-    this.radio.onChange=()=>{radioStatus.textContent=this.radio.message;};this.radio.onChange();
-    void this.radio.load();
+    if(this.radio.available){
+      this.settingsPanel.addAction('Choose music folder…',()=>{void this.radio.choose().then(()=>{if(this.radio.playable)this.settingsPanel.apply({radio:true,radioSource:'folder'});});});
+      this.settingsPanel.addAction('Previous track',()=>this.radio.previous());
+      const radioStatus=document.createElement('p');radioStatus.setAttribute('role','status');radioStatus.className='save-status radio-status';
+      this.settingsPanel.addAction('Next track',()=>this.radio.next()).after(radioStatus);
+      this.radio.onChange=()=>{radioStatus.textContent=this.radio.message;};this.radio.onChange();
+      void this.radio.load();
+    }
     this.settingsPanel.addAction('Change controls',()=>this.controlsPanel.open());
     if(this.mission.endless)this.restButton=this.settingsPanel.addAction('Rest for 8 hours',()=>this.rest());
     this.saveButton=this.settingsPanel.addAction(this.mission.endless?'Save game':'Save shift',()=>this.save());
-    this.settingsPanel.addAction(this.mission.endless?'Continue saved game':'Continue saved shift',()=>this.load());
+    this.continueButton=this.settingsPanel.addAction(this.mission.endless?'Continue saved game':'Continue saved shift',()=>this.load());
     this.mainScreenButton=this.settingsPanel.addAction('Main screen',()=>this.leaveForMainScreen());
     this.saveStatus=document.createElement('p');this.saveStatus.setAttribute('role','status');this.saveStatus.className='save-status';
     this.saveButton.parentElement!.append(this.saveStatus);
@@ -364,13 +367,29 @@ class Game {
       this.saveStatus.textContent=`${this.savedThisPause||this.mission.finished?`Nothing is lost: your ${this.mission.endless?'game':'shift'} is saved.`:'Progress since your last save will be lost.'} Choose again to leave for the main screen, or resume to keep driving.`;
       return;
     }
-    selectDistrict(visibleTowns,visibleTowns.find(t=>t.id===district.id)?.id??visibleTowns[0].id);
+    if(!visibleTowns.some(t=>t.id===district.id)){
+      selectDistrict(visibleTowns,visibleTowns[0].id,true);
+      return;
+    }
+    this.hasStarted=false;this.leavePending=false;this.savedThisPause=false;
+    this.mainScreenButton.textContent='Main screen';this.saveStatus.textContent='';
+    this.sleepUntil=0;this.traffic?.clear();
+    this.mission.reset();this.parking.reset();
+    this.hud.resetAtlasNotes();
+    this.opening=new Opening(this.root,context,this.input.bindings,true);
+    this.focusWorldChoice=true;
+    this.screen='briefing';this.accumulator=0;
+  }
+
+  private hasSavedGame(){
+    try{return localStorage.getItem(saveKey(context))!==null;}catch{return false;}
   }
 
   private load(){
+    const status=this.screen==='briefing'?document.querySelector<HTMLElement>('.briefing-save-status')??this.saveStatus:this.saveStatus;
     try{
       const text=localStorage.getItem(saveKey(context));
-      if(!text){this.saveStatus.textContent=this.mission.endless?'No saved game for this map yet.':'No saved shift for this district yet.';return;}
+      if(!text){status.textContent=this.mission.endless?'No saved game for this map yet.':'No saved shift for this district yet.';return;}
       const value=decodeSave(context,text);this.sleepUntil=0;if(this.restOverlay)this.restOverlay.hidden=true;this.traffic?.clear();
       if(this.opening){this.opening.dispose();this.opening=undefined;this.demo=undefined;}
       this.mission.restore(value.mission);Object.assign(this.car,value.car);
@@ -380,7 +399,7 @@ class Game {
       this.hasStarted=true;this.screen='paused';this.accumulator=0;this.waitForDrivingRelease=true;this.releaseMouseLook();
       this.saveStatus.textContent=`Loaded ${this.mission.clockText}. Paused.`;this.savedThisPause=true;
     }catch(error){
-      this.saveStatus.textContent=error instanceof MapVersionError
+      status.textContent=error instanceof MapVersionError
         ?`This save is for version ${error.saved} of the ${district.name} map; this game has version ${error.current}, so it cannot be loaded. The save and your current shift are kept.`
         :'Could not load this save: it is unavailable, damaged or belongs to an older map. Your current shift and stored save have been kept.';
     }
@@ -435,6 +454,7 @@ class Game {
     const editing=this.controlsPanel.visible;
     if(!this.sleeping)this.controlsPanel.update(dt,this.input.currentPad);
     if(editing){actions.interact=false;actions.pause=false;actions.atlasPage=0;}
+    this.continueButton.hidden=this.screen==='briefing';
     const worldChoice=!editing&&this.opening?.state==='rules'&&this.opening.navigateRules(dt,actions,menu.move,menu.keyboardConfirm);
     if(worldChoice)actions.interact=false;
     if(this.settingsPanel.update(!this.sleeping&&!editing&&(this.screen==="briefing"||this.screen==="paused"),dt,worldChoice?0:menu.move,worldChoice?false:menu.confirm)&&!menu.keyboardConfirm)actions.interact=false;
@@ -545,6 +565,10 @@ class Game {
     if(this.mission.taxiMode)this.world.updateDaylight(this.mission.clockHours);
     this.hud.show(this.opening?.state==='demo'?"running":this.screen, this.mission, this.car, this.parking);
     this.opening?.refreshButton();
+    if(this.focusWorldChoice){
+      this.focusWorldChoice=false;
+      (document.querySelector<HTMLElement>('.district-switch [aria-pressed="true"]')??document.querySelector<HTMLElement>('.briefing-main > button'))?.focus({preventScroll:true});
+    }
     if(this.opening?.state==='rules'){
       const content=document.querySelector<HTMLElement>('.opening-instructions');
       const bindings=JSON.stringify(this.input.bindings);

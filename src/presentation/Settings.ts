@@ -48,7 +48,7 @@ export class SettingsPanel {
   private delay=0;
   private actions:{button:HTMLButtonElement;run:()=>void}[]=[];
   addAction(label:string,run:()=>void){const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>{run();if(document.activeElement===button)button.blur();});this.element.append(button);this.actions.push({button,run});return button;}
-  constructor(readonly values:PresentationSettings, private changed:()=>void) {
+  constructor(readonly values:PresentationSettings, private changed:()=>void, musicFolderAvailable=true) {
     this.element.className='presentation-settings';
     this.element.setAttribute('aria-label','Presentation settings');
     this.element.innerHTML=`<strong>PICTURE & SOUND</strong><small>D-pad: select · A: change · Start: drive<br>Keyboard: Tab / arrows edit · Space activates buttons · Enter / Esc / P drive</small>
@@ -59,7 +59,7 @@ export class SettingsPanel {
       <label>Cockpit motion <select data-key="motion"><option value="true">Subtle</option><option value="false">Off</option></select></label>
       <label>Volume <select data-key="volume"><option value="0">Mute (silent)</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
       <label>Radio <select data-key="radio"><option value="false">Off</option><option value="true">On</option></select></label>
-      <label>Radio source <select data-key="radioSource"><option value="builtin">Built-in tune</option><option value="folder">My music folder</option></select></label>
+      ${musicFolderAvailable?'<label>Radio source <select data-key="radioSource"><option value="builtin">Built-in tune</option><option value="folder">My music folder</option></select></label>':''}
       <label>Music level <select data-key="music"><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>`;
     document.querySelector('#hud')!.append(this.element);
     this.element.addEventListener('keydown',event=>{
@@ -96,12 +96,14 @@ export class SettingsPanel {
     this.element.hidden=!visible;
     if(!visible){this.index=-1;this.delay=0;return false;}
     this.delay=Math.max(0,this.delay-dt);
-    const count=this.selects.length+this.actions.length;
+    const actions=this.actions.filter(({button})=>!button.hidden);
+    const count=this.selects.length+actions.length;
+    if(this.index>=count)this.index=-1;
     if(Math.abs(y)>.5&&this.delay===0){this.index=this.index<0?(y>0?0:count-1):(this.index+(y>0?1:-1)+count)%count;this.delay=.25;
-      const item=this.selects[this.index]??this.actions[this.index-this.selects.length]?.button;item?.scrollIntoView({block:'nearest'});}
+      const item=this.selects[this.index]??actions[this.index-this.selects.length]?.button;item?.scrollIntoView({block:'nearest'});}
     for(const [i,select] of this.selects.entries())select.classList.toggle('controller-selected',i===this.index);
-    for(const [i,action] of this.actions.entries())action.button.classList.toggle('controller-selected',i+this.selects.length===this.index);
-    if(confirm&&this.index>=0){const select=this.selects[this.index];if(select){select.selectedIndex=(select.selectedIndex+1)%select.options.length;this.commit();}else this.actions[this.index-this.selects.length]?.button.click();return true;}
+    for(const [i,action] of actions.entries())action.button.classList.toggle('controller-selected',i+this.selects.length===this.index);
+    if(confirm&&this.index>=0){const select=this.selects[this.index];if(select){select.selectedIndex=(select.selectedIndex+1)%select.options.length;this.commit();}else actions[this.index-this.selects.length]?.button.click();return true;}
     return false;
   }
 }

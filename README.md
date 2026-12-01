@@ -147,13 +147,13 @@ before opening `cerea-vice.exe`.
 
 You drive freely until you ask for work; dispatch never offers a fare by
 itself. At a full stop, press **Request fares** (**D-pad down / O** by default)
-to read a list of up to four fares, each with pickup, destination and complete
-guaranteed payment. Up / down selects, **A / Enter** accepts, **B / Backspace**
+to read up to four fares with pickup, destination, estimated distances for both
+legs, and guaranteed payment. Pickup distance is measured when dispatch issues the list. Up / down selects, **A / Enter** accepts, **B / Backspace**
 closes the list without accepting, and **Y / N** asks for a new list without a
 penalty. Reading the list pauses time. A closed list is kept, unchanged, until
 you accept a fare or ask for a new one. **Start / Escape** opens the pause menu,
 including **Save shift**, **Continue saved shift** and **Main screen**. Main
-screen returns to the briefing, where you can choose another district; it asks
+screen returns directly to the briefing, where you can choose another district. It asks
 for a second press first, says whether progress since your last save would be
 lost, and never touches the manual save. Resuming cancels it.
 

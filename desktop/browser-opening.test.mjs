@@ -23,6 +23,14 @@ test('production browser opening, small-window touch scrolling and release hando
   assert.equal(await page.locator('[data-fare-offer]').filter({hasText:/Inter-town ·/}).count(),2);
   assert.match(await page.locator('.fare-board').innerText(),/extra €12/);
   await page.setViewportSize({width:960,height:640});await page.screenshot({path:'test-results/unified-mixed-fares-browser.png'});
+  assert.equal(await page.locator('[data-fare-offer]').filter({hasText:/Pickup [\d.]+ (?:m|km) · Ride [\d.]+ (?:m|km)/}).count(),4);
+  const visibleOffers=await page.locator('.fare-board').evaluate(board=>{
+   const viewport=board.getBoundingClientRect();
+   return [...board.querySelectorAll('[data-fare-offer]')].filter(offer=>{
+    const rect=offer.getBoundingClientRect();return rect.top>=viewport.top&&rect.bottom<=Math.min(viewport.bottom,innerHeight);
+   }).length;
+  });
+  assert.ok(visibleOffers>=2,'The compact board shows at least two complete offers together');
   for(const box of await page.locator('[data-fare-offer]').evaluateAll(items=>items.map(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,overflow:e.scrollWidth>e.clientWidth+1}))))assert.ok(box.left>=0&&box.right<=960&&!box.overflow,'Mixed quotes fit a small window');
   await page.locator('[data-fare-offer]').filter({hasText:/Inter-town ·/}).first().click();await page.locator('[data-fare=accept]').click();
   await page.locator('#overlay').waitFor({state:'hidden'});await page.keyboard.press('p');

@@ -32,7 +32,7 @@ Cerea Centro now plays as a taxi shift. Drive freely, and when you want work, st
 ## Requesting and choosing fares
 
 1. Come to a full stop anywhere and press **Request fares** (**D-pad down / O** by default; remappable in **Change controls**). Requests while moving, while scenery is loading or while you already have a ride are refused with an explanation.
-2. The fare list shows up to **four** distinct fares, each with the passenger, pickup (place and street), destination (place and street) and the complete **guaranteed payment**, including any long-collection supplement, plus the maximum speed bonus. Reading the list pauses the clock. The list responds only once keys and buttons held from driving have been released, so a carried-over press cannot accept or close it.
+2. The fare list shows up to **four** distinct fares, each with the passenger, pickup (place and street), destination (place and street), the routed pickup and ride distances, and the complete **guaranteed payment**, including any long-collection supplement, plus the maximum speed bonus. Pickup distances are measured from where dispatch issued the list. Reading the list pauses the clock. The list responds only once keys and buttons held from driving have been released, so a carried-over press cannot accept or close it.
 3. **Up / down** (D-pad, left stick, arrows or W / S) selects a fare; **A / Enter** accepts the selected fare. With a mouse, click a fare to select it, then *Accept selected*.
 4. **B / Backspace** closes the list without accepting anything. **Y / N** replaces the whole list with a new one, without a penalty. **Start / Escape** opens the pause/save menu; resuming returns to the road, not to the list.
 5. A closed list never reopens by itself. It is kept, unchanged, while you drive, pause, save and load. Press Request fares again at any stop to read the same fares with the same quotes.
@@ -114,8 +114,7 @@ See [the prototype report](docs/TILED_PROTOTYPE.md) for scope and measurements.
 
 ## Saving a shift
 
-The briefing and pause menus include **Continue saved shift**; the pause menu
-also enables **Save shift** and **Main screen** (back to the briefing to change
+When a save exists, the briefing shows **Continue saved shift** next to **Begin game**. The pause menu offers **Continue saved shift**, **Save shift** and **Main screen** (back to the briefing to change
 district, after a confirming second press; the manual save is kept). One manual slot per district stores the car and
 gear, timers, earnings and receipts, information counts, free driving or the
 accepted ride, the fare list with its identities and quotes, boarding progress,
