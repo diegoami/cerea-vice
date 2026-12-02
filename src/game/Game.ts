@@ -271,12 +271,19 @@ class Game {
 
   private save(){
     if(this.opening||!this.hasStarted||this.mission.finished)return;
+    let text:string;
     try{
       const {x,z,heading,speed,gear,steering,collisions}=this.car;
       const value:SaveData={version:SAVE_VERSION,district:district.id,map:mapSignature(context),dataVersion:mapDataVersion(context),savedAt:new Date().toISOString(),
         car:{x,z,heading,speed,gear,steering,collisions},unsafeStops:this.parking.unsafeStops,mission:this.mission.snapshot(),atlas:this.hud.saveAtlas()};
-      decodeSave(context,JSON.stringify(value));
-      localStorage.setItem(saveKey(context),JSON.stringify(value));
+      text=JSON.stringify(value);
+      decodeSave(context,text);
+    }catch{
+      this.saveStatus.textContent='Save failed. The current game data could not be validated. The previous save has been kept.';
+      return;
+    }
+    try{
+      localStorage.setItem(saveKey(context),text);
       this.saveStatus.textContent=`Saved ${this.mission.clockText}. ${this.mission.endless?"A new game":"A new shift"} keeps this save until you save again.`;this.savedThisPause=true;
     }catch{this.saveStatus.textContent='Save failed. Storage is unavailable or full; the previous save has been kept.';}
   }

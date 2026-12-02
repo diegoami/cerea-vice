@@ -35,3 +35,29 @@ test('the reported Casaleone post office trip can complete across the old 17:00 
  for(let i=0;i<120*60&&!m.completedFares;i++){const a=bot.update(1/60,car,parking,m,grid);car.update(1/60,a,grid);parking.update(1/60,car,car.speed);m.update(1/60,car,parking.stopped);}
  assert.equal(m.completedFares,1);assert.ok(m.earningsCents>0);assert.ok(m.clockHours>17);assert.equal(m.finished,false);
 });
+
+test('a long legacy shift can complete another fare and save its lifetime totals',()=>{
+ const {Mission}=createMission(context),mission=new Mission({seed:2});
+ const receipt={passenger:'Ada',pickup:'A',destination:'B',distanceMetres:100,seconds:30,baseCents:500,bonusCents:20,totalCents:520};
+ mission.restore({...mission.snapshot(),fareIndex:10000,receipts:Array(10000).fill(receipt),earningsCents:5200000,bonusEarnedCents:200000});
+ assert.equal(mission.completedFares,10000);
+ assert.equal(mission.receipts.length,100);
+ mission.requestFares(context.spawn);mission.acceptFare(mission.fareBoard[0].id);
+ const pickup=mission.target!.bay;
+ assert.ok(mission.serveAtStop(pickup,true));
+ mission.update(6,pickup,true);
+ assert.ok(mission.serveAtStop(mission.target!.bay,true));
+ const snapshot=mission.snapshot(),{AtlasNotes}=createAtlasNotes(context);
+ const save={version:SAVE_VERSION,district:data.id,map:mapSignature(context),savedAt:new Date().toISOString(),
+  car:{...context.spawn,heading:0,speed:0,gear:'D',steering:0,collisions:0},unsafeStops:0,
+  mission:snapshot,atlas:new AtlasNotes().snapshot()};
+ const restored=new Mission();
+ restored.restore(decodeSave(context,JSON.stringify(save)).mission);
+ assert.equal(restored.completedFares,10001);
+ assert.equal(restored.receipts.length,100);
+ assert.equal(restored.earningsCents,5200000+restored.receipts.at(-1)!.totalCents);
+ assert.equal(restored.bonusEarnedCents,200000+restored.receipts.at(-1)!.bonusCents);
+ assert.deepEqual(restored.snapshot(),snapshot);
+ assert.throws(()=>restored.restore({...snapshot,earningsCents:snapshot.earningsCents+1}),/Invalid saved earnings/);
+ assert.deepEqual(restored.snapshot(),snapshot);
+});

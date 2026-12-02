@@ -6,11 +6,13 @@ export type MissionState = "active" | "overdue" | "success" | "late" | "shift-co
 export interface FareReceipt {passenger:string;pickup:string;destination:string;distanceMetres:number;seconds:number;baseCents:number;bonusCents:number;totalCents:number}
 /** One listed fare. Its identity and quote stay fixed until it is accepted or the list is replaced. */
 export interface FareOffer extends TaxiFare {id:number;quoted:boolean;approachDistance:number}
+interface ReceiptArchive {count:number;earningsCents:number;bonusEarnedCents:number}
+const RECENT_RECEIPTS=100;
 export interface MissionSnapshot {
  elapsed:number;totalElapsed:number;state:MissionState;taxiStage:'pickup'|'dropoff';fareIndex:number;
  earningsCents:number;bonusEarnedCents:number;receipts:FareReceipt[];directionRequests:{legal:number;unsafe:number};
  approachDistance:number;currentFare:TaxiFare|null;previousFare:TaxiFare|null;fareBoard:FareOffer[];boardSerial:number;boarding:number;
- randomState:number;notice:string;
+ randomState:number;notice:string;receiptArchive?:ReceiptArchive;
 }
 /** The 0.8 single-offer snapshot, migrated by `migrateSnapshot`. */
 export interface LegacyMissionSnapshot extends Omit<MissionSnapshot,'previousFare'|'fareBoard'|'boardSerial'|'boarding'> {offerPending:boolean;offerQuoted:boolean}
@@ -49,6 +51,7 @@ class Mission {
   earningsCents=0;
   bonusEarnedCents=0;
   receipts:FareReceipt[]=[];
+  private receiptArchive?:ReceiptArchive;
   revision=0;
   notice='';
   /** Remaining walk-to-the-car time; the ride is committed but the seat is still empty. */
@@ -73,7 +76,7 @@ class Mission {
   get remaining(){return Math.max(0,this.duration-(this.taxi?this.totalElapsed:this.elapsed));}
   get finished(){return this.state==='success'||this.state==='late'||this.state==='shift-complete';}
   get directionRequestCount(){return this.directionRequests.legal+this.directionRequests.unsafe;}
-  get completedFares(){return this.receipts.length;}
+  get completedFares(){return (this.receiptArchive?.count??0)+this.receipts.length;}
   /** Free driving: no accepted ride. The list may or may not be issued. */
   get freeDriving(){return Boolean(this.taxi)&&!this.currentFare;}
   get hasRide(){return Boolean(this.taxi&&this.currentFare);}
@@ -218,7 +221,7 @@ class Mission {
 
   reset(){
     this.elapsed=0;this.totalElapsed=0;this.state='active';this.directionRequests={legal:0,unsafe:0};
-    this.taxiStage='pickup';this.fareIndex=0;this.earningsCents=0;this.bonusEarnedCents=0;this.receipts=[];
+    this.taxiStage='pickup';this.fareIndex=0;this.earningsCents=0;this.bonusEarnedCents=0;this.receipts=[];this.receiptArchive=undefined;
     this.rideDistance=0;this.rideBudget=180;this.approachDistance=0;this.currentFare=null;this.previousFare=null;
     this.fareBoard=[];this.boardSerial=0;this.boarding=0;this.departure=null;
     this.randomState=(this.options.seed??Math.floor(Math.random()*4294967296))>>>0;
@@ -250,6 +253,7 @@ class Mission {
       const baseCents=this.baseFareCents,bonusCents=this.potentialBonusCents;
       const totalCents=baseCents+bonusCents;
       this.receipts.push({passenger:fare.passenger,pickup:pickup.name,destination:destination.name,distanceMetres:this.rideDistance,seconds:this.elapsed,baseCents,bonusCents,totalCents});
+      if(this.endless)this.compactReceipts();
       this.earningsCents+=totalCents;this.bonusEarnedCents+=bonusCents;
       this.departure={identity:this.passengerIdentity,stopId:destination.id,remaining:DEPARTURE_SECONDS};
       this.fareIndex++;this.taxiStage='pickup';this.elapsed=0;this.currentFare=null;this.approachDistance=0;this.rideDistance=0;
@@ -258,11 +262,22 @@ class Mission {
     this.revision++;return true;
   }
   private boardedNotice(){const destination=this.destinationStop!;return `${this.passenger} boarded: “Please take me to ${destination.name}, ${destination.road}.”`;}
+  private compactReceipts(){
+    if(this.receipts.length<=RECENT_RECEIPTS)return;
+    const archive=this.receiptArchive??={count:0,earningsCents:0,bonusEarnedCents:0};
+    for(const receipt of this.receipts.splice(0,this.receipts.length-RECENT_RECEIPTS)){
+      archive.count++;
+      archive.earningsCents+=receipt.totalCents;
+      archive.bonusEarnedCents+=receipt.bonusCents;
+    }
+  }
+
   snapshot():MissionSnapshot {
     return structuredClone({elapsed:this.elapsed,totalElapsed:this.totalElapsed,state:this.state,taxiStage:this.taxiStage,fareIndex:this.fareIndex,
       earningsCents:this.earningsCents,bonusEarnedCents:this.bonusEarnedCents,receipts:this.receipts,directionRequests:this.directionRequests,
       approachDistance:this.approachDistance,currentFare:this.currentFare,previousFare:this.previousFare,fareBoard:this.fareBoard,boardSerial:this.boardSerial,
-      boarding:this.boarding,randomState:this.randomState,notice:this.notice});
+      boarding:this.boarding,randomState:this.randomState,notice:this.notice,
+      ...(this.receiptArchive?{receiptArchive:this.receiptArchive}:{})});
   }
   restore(value:MissionSnapshot){
     if(this.endless&&value?.state==='shift-complete')value={...value,state:'active',notice:'Service continues. Stop to read your fare or request a new one.'};
@@ -290,10 +305,17 @@ class Mission {
     }else if(value.currentFare!==null||value.previousFare!==null||value.fareBoard.length||value.boardSerial||value.boarding||value.receipts.length)throw new Error('Invalid saved journey');
     for(const r of value.receipts)if(!r||![r.passenger,r.pickup,r.destination].every(s=>typeof s==='string'&&s.length<=200)||
       ![r.distanceMetres,r.seconds].every(nonnegative)||![r.baseCents,r.bonusCents,r.totalCents].every(integer)||r.totalCents!==r.baseCents+r.bonusCents)throw new Error('Invalid saved receipt');
-    if(value.earningsCents!==value.receipts.reduce((n,r)=>n+r.totalCents,0)||value.bonusEarnedCents!==value.receipts.reduce((n,r)=>n+r.bonusCents,0))throw new Error('Invalid saved earnings');
+    const archive=value.receiptArchive;
+    if(archive!==undefined&&(!this.endless||!archive||!integer(archive.count)||archive.count===0||
+      !integer(archive.earningsCents)||!integer(archive.bonusEarnedCents)||archive.bonusEarnedCents>archive.earningsCents||
+      value.receipts.length===0||!integer(archive.count+value.receipts.length)))throw new Error('Invalid saved receipt archive');
+    if(value.earningsCents!==value.receipts.reduce((n,r)=>n+r.totalCents,archive?.earningsCents??0)||
+      value.bonusEarnedCents!==value.receipts.reduce((n,r)=>n+r.bonusCents,archive?.bonusEarnedCents??0))throw new Error('Invalid saved earnings');
     const {elapsed,totalElapsed,state,taxiStage,fareIndex,earningsCents,bonusEarnedCents,receipts,directionRequests,approachDistance,currentFare,previousFare,boardSerial,boarding,randomState,notice}=value;
     const fareBoard=value.fareBoard.map(({id,passenger,pickupId,destinationId,quoted,approachDistance})=>({id,passenger,pickupId,destinationId,quoted,approachDistance}));
     Object.assign(this,structuredClone({elapsed,totalElapsed,state,taxiStage,fareIndex,earningsCents,bonusEarnedCents,receipts,directionRequests,approachDistance,currentFare,previousFare,fareBoard,boardSerial,boarding,randomState,notice}));
+    this.receiptArchive=archive?{count:archive.count,earningsCents:archive.earningsCents,bonusEarnedCents:archive.bonusEarnedCents}:undefined;
+    if(this.endless)this.compactReceipts();
     this.rideDistance=distance;this.rideBudget=Math.max(100,90+distance/4.5);this.departure=null;
     // Older notices may predate the free-driving flow; rebuild them from state.
     if(this.taxi&&!this.currentFare&&!notice)this.notice=this.freeNotice();
