@@ -56,8 +56,9 @@ export class Opening {
     if(this.state!=='rules')return false;
     const worlds=Array.from(document.querySelectorAll<HTMLButtonElement>('.district-switch button[data-district]'));
     const begin=document.querySelector<HTMLButtonElement>('.briefing-main > button');
+    const resume=document.querySelector<HTMLButtonElement>('[data-briefing-continue]');
     const options=Array.from(document.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('.presentation-settings select,.presentation-settings button:not(:disabled)'));
-    const items:(HTMLButtonElement|HTMLSelectElement)[]=[...worlds,...(begin?[begin]:[]),...options];
+    const items:(HTMLButtonElement|HTMLSelectElement)[]=[...worlds,...(begin?[begin]:[]),...(resume?[resume]:[]),...options];
     const active=items.findIndex(item=>item===document.activeElement);
     const inOptions=active>=0&&options.includes(items[active]);
     // Native keyboard arrows still edit selects; Enter retains the existing start shortcut.
@@ -103,7 +104,7 @@ export class Opening {
       <p>Pause: Esc / P / Start. In fare lists: arrows / left stick / D-pad select, Enter / A accepts, Backspace / B closes, N / Y refreshes. In the atlas: arrows / left stick move the estimate, Enter / A places it, Q / E or LB / RB turn pages; + / −, wheel or triggers zoom; right stick pans; Delete / X clears the marker; T / Esc / B closes.</p>
       ${district.taxi?.endless?'<p>The atlas has regional and town views. It opens the town you are in, without moving your knowledge marker. Home / R3 shows the region; select a town with Enter / A. Drag past a town edge to continue across the region. Between towns, Enter / A records your own estimate. In the street index, arrows or the D-pad select a street and Enter / A opens it.</p>':''}
       <p>Use arrow keys, D-pad or left stick to navigate the opening choices; Enter / A confirms. Scroll the rules with Page Up / Down, mouse wheel, controller right stick, or touch swipe. Touch can operate this opening; driving requires keyboard or a standard controller.</p>
-      <p>Begin game starts a fresh session. The options panel offers saved shifts, controls, picture and sound. During play, pause for Save shift or Main screen to choose a district. Your existing manual save is kept until you deliberately save again.</p>`;
+      <p>Begin game starts a fresh session. Continue a saved shift from this screen. Change controls, picture and sound in the settings panel. During play, pause for Save shift or Main screen to choose a district. Your existing manual save is kept until you deliberately save again.</p>`;
   }
 
   dispose(){this.events.abort();this.element.remove();}

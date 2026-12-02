@@ -20,6 +20,7 @@ const {AtlasNotes}=createAtlasNotes(context);
 const {atlasFrame,atlasStreetEntries,atlasReference,atlasMarkup,sheets,sheetAt,setAtlasSheet,setAtlasJourney,townModes,setCurrentTown}=createAtlas(context);
 const {bearing,compass,nearestRoad}=createNavigation(context);
 const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const formatFareDistance=(metres:number)=>metres<1000?`${Math.round(metres/10)*10} m`:`${(metres/1000).toFixed(1)} km`;
 const formatMoney=(cents:number)=>`€${(cents/100).toFixed(2)}`;
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)
@@ -60,7 +61,7 @@ class Hud {
   saveAtlas(){return this.atlasNotes.snapshot();}
   restoreAtlas(value:AtlasSnapshot){this.atlasNotes.restore(value);this.atlasInformation='';this.atlasSheet=undefined;setAtlasSheet();this.atlasView.setSheet();this.currentScreen=undefined;}
 
-  constructor(root: HTMLElement, onAction: () => void, onInformation: () => void, private onFare:(choice:FareChoice,id?:number)=>void=()=>{}) {
+  constructor(root: HTMLElement, onAction: () => void, onInformation: () => void, private onFare:(choice:FareChoice,id?:number)=>void=()=>{}, private hasSavedGame=()=>false, private onContinue=()=>{}) {
     const ui = document.createElement("div");
     ui.id = "hud";ui.dataset.district=district.id;
     ui.innerHTML = `
@@ -141,6 +142,7 @@ class Hud {
       } else if (button.hasAttribute("data-atlas-place")) this.placeAtlasMarker();
       else if (button.hasAttribute("data-atlas-remove")) this.removeAtlasMarker();
       else if (button.hasAttribute("data-atlas-information")) onInformation();
+      else if(button.hasAttribute("data-briefing-continue"))this.onContinue();
       else onAction();
     });
     this.overlay.addEventListener("wheel",event=>{
@@ -603,9 +605,10 @@ class Hud {
       const offers=mission.fareBoard.map(offer=>{
         const pickup=district.taxi!.stops.find(stop=>stop.id===offer.pickupId)!,destination=district.taxi!.stops.find(stop=>stop.id===offer.destinationId)!;
         const supplement=Math.round(Math.max(0,offer.approachDistance-1000)*2.5);
-        return `<button type="button" data-fare-offer="${offer.id}" aria-pressed="false"><b>${escapeHtml(offer.passenger)}</b>${mission.fareLabel(offer)?`<strong>${escapeHtml(mission.fareLabel(offer))}</strong>`:""}<span>From ${escapeHtml(pickup.name)}, ${escapeHtml(pickup.road)}</span><span>To ${escapeHtml(destination.name)}, ${escapeHtml(destination.road)}</span><strong>${offer.quoted?`Guaranteed ${formatMoney(mission.offerGuaranteeCents(offer))}${supplement?` (includes ${formatMoney(supplement)} collection)`:''} + up to ${formatMoney(district.taxi!.maxBonusCents)} speed bonus`:'Quote pending'}</strong></button>`;
+        const distance=mission.offerRouteDistance(offer);
+        return `<button type="button" data-fare-offer="${offer.id}" aria-pressed="false"><b>${escapeHtml(offer.passenger)}</b>${mission.fareLabel(offer)?`<strong>${escapeHtml(mission.fareLabel(offer))}</strong>`:""}<span>From ${escapeHtml(pickup.name)}, ${escapeHtml(pickup.road)}</span><span>To ${escapeHtml(destination.name)}, ${escapeHtml(destination.road)}</span><span>${offer.quoted?`Pickup ${formatFareDistance(offer.approachDistance)} · `:""}Ride ${formatFareDistance(distance)}</span><strong>${offer.quoted?`Guaranteed ${formatMoney(mission.offerGuaranteeCents(offer,distance))}${supplement?` (includes ${formatMoney(supplement)} collection)`:''} + up to ${formatMoney(district.taxi!.maxBonusCents)} speed bonus`:'Quote pending'}</strong></button>`;
       }).join('');
-      this.overlay.innerHTML=`<section class="fare-board modal" aria-labelledby="screen-title"><span class="eyebrow accent">TAXI DISPATCH / TIME PAUSED</span><h1 id="screen-title">Available fares</h1><p>${district.taxi?.mixedTownFares?'Local and inter-town jobs share this list. Inter-town quotes include an extra €12 plus distance pay. ':''}Prices are fixed from where this list was issued; collection supplements and fares pay only on delivery.</p><div class="fare-list" role="group" aria-label="Available fares">${offers}</div><div class="fare-actions"><button type="button" data-fare="accept">Accept selected</button><button type="button" data-fare="refresh">New list</button><button type="button" data-fare="close">Close list</button></div><small>A closed list is kept until you accept a fare or ask for a new one, and you can show it again while stopped. Pause to save the shift.</small></section>`;
+      this.overlay.innerHTML=`<section class="fare-board modal" aria-labelledby="screen-title"><span class="eyebrow accent">TAXI DISPATCH / TIME PAUSED</span><h1 id="screen-title">Available fares</h1><div class="fare-list" role="group" aria-label="Available fares">${offers}</div><div class="fare-actions"><button type="button" data-fare="accept">Accept selected</button><button type="button" data-fare="refresh">New list</button><button type="button" data-fare="close">Close list</button></div><small>Pickup distances and quotes are from where you requested this list. Fares pay on delivery.${district.taxi?.mixedTownFares?` Inter-town fares include an extra ${formatMoney(district.taxi.interTownPremiumCents??0).replace(/\.00$/,'')}.`:''}</small></section>`;
       this.setFareSelection(this.fareSelection);
       return;
     }
@@ -623,7 +626,7 @@ class Hud {
         <div class="briefing-main">${towns.length>1?`<div class="world-choice"><span class="eyebrow accent">CHOOSE WORLD</span><div class="district-switch" aria-label="Choose world">${towns.map(map=>`<button type="button" data-district="${map.id}" aria-pressed="${map.id===district.id}">${escapeHtml(map.name)}</button>`).join('')}</div><small class="controller-note">D-pad / left stick: choose world or Begin game · A: confirm. Keyboard: ← / →, Enter.</small></div>`:''}<span class="eyebrow accent">CEREA VICE</span>
           <h1 id="screen-title">${mission.taxiMode ? mission.endless?`Taxi driving<br> <em>Day &amp; night</em>`:`Taxi shift<br> <em>${mission.shiftLabel}</em>` : `Find<br> <em>${district.mission.name}</em>`}</h1>
           <p class="intro">${mission.taxiMode ? mission.endless?`Take passengers around the towns at any hour. Rest when you want.`:`Collect passengers and earn as much as you can before ${mission.shiftLabel.split("–")[1]}.` : district.mission.objective}</p>
-          <button type="button">Begin game <span aria-hidden="true">&gt;</span></button>${mission.taxiMode ? "" : `<span class="button-note">${Math.round(district.mission.duration/60)} MINUTE DRIVE</span>`}
+          <button type="button">Begin game <span aria-hidden="true">&gt;</span></button>${this.hasSavedGame()?`<div class="briefing-continue"><button type="button" data-briefing-continue>Continue saved ${mission.endless?"game":"shift"}</button><p class="briefing-save-status save-status" role="status"></p></div>`:""}${mission.taxiMode ? "" : `<span class="button-note">${Math.round(district.mission.duration/60)} MINUTE DRIVE</span>`}
         </div>
         <div class="briefing-side"><span class="eyebrow">${district.name.toUpperCase()}</span><p>${mission.taxiMode?`When you want a passenger, stop, request the fare list and accept a fare. Stop in the pickup's named bay to collect them, and again at their destination.`:district.mission.hint}</p><small class="controller-note">${district.attribution}</small>
           <div class="briefing-tip">${mission.taxiMode ? `<b>${mission.endless?"Service never closes. Rest for 8 hours from the pause menu when stopped and free of passengers.":`${mission.shiftLabel} in about ${Math.ceil(mission.duration/60)} active minutes.`}</b><p>Faster rides earn a bigger bonus; slow rides still pay the base fare. The clock runs while you drive and stops while paused or reading the atlas or fare list.</p>` : ""}<b>Lost? Pull over.</b><p>Come to a full stop anywhere, then open the atlas or ask for information. Marked P bays are legal stopping places.</p></div>

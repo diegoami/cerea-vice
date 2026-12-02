@@ -919,6 +919,8 @@ h1 { letter-spacing:0; line-height:1.05; }
 .presentation-settings { width:324px; top:120px; bottom:24px; max-height:calc(100dvh - 144px); overflow:auto; font:20px/1.2 Vice,monospace; padding:16px; }
 .presentation-settings select { max-width:175px; font:20px Vice,monospace; }
 .presentation-settings button { display:block; width:100%; margin-top:12px; padding:8px; color:#f4e6bb; background:#304b47; border:1px solid #819582; font-size:22px; }
+.presentation-settings button[hidden] { display:none; }
+.briefing-save-status:empty { display:none; }
 .presentation-settings button:disabled { opacity:.45; }
 .controller-selected { outline:3px solid #e7bf74; outline-offset:2px; }
 .save-status { font-size:20px; color:#e7bf74; }
@@ -932,8 +934,8 @@ h1 { letter-spacing:0; line-height:1.05; }
 .fare-board { padding:26px; max-width:860px; max-height:calc(100dvh - 150px); overflow:auto; }
 .fare-board h1 { font-size:42px; margin:10px 0; }
 .fare-board p { font-size:22px; }
-.fare-list { display:grid; gap:8px; margin:12px 0; }
-.fare-list button { display:grid; grid-template-columns:1fr; gap:2px; text-align:left; padding:10px 14px; font:22px/1.15 Vice,monospace; color:#f4e6bb; background:#203a3a; border:1px solid #819582; cursor:pointer; }
+.fare-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
+.fare-list button { min-width:0; overflow-wrap:anywhere; display:grid; grid-template-columns:1fr; gap:2px; text-align:left; padding:10px 14px; font:22px/1.15 Vice,monospace; color:#f4e6bb; background:#203a3a; border:1px solid #819582; cursor:pointer; }
 .fare-list button b { font-size:24px; color:#e7bf74; }
 .fare-list button strong { font-size:22px; color:#cfe3cf; }
 .fare-list button:hover { background:#2c4a47; }
@@ -941,7 +943,8 @@ h1 { letter-spacing:0; line-height:1.05; }
 .fare-actions { display:flex; flex-wrap:wrap; gap:10px; }
 .fare-actions button { margin:6px 0; font-size:22px; }
 .fare-board small { display:block; font-size:18px; }
-.overlay:has(.fare-board) { padding-left:24px; }
+.overlay:not(.atlas-open):has(.fare-board) { padding-inline:12px; padding-bottom:24px; justify-items:center; }
+@media (max-width:640px) { .fare-list { grid-template-columns:1fr; } }
 .atlas-book { font-family:Vice,monospace; }
 .atlas-header h1 { font-family:Vice,monospace; }
 .atlas-information p { font-size:22px; }

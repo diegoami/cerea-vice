@@ -96,9 +96,9 @@ class Mission {
     return this.isInterTown(fare)?`Inter-town · ${a.town} → ${b.town}`:`Local · ${a.town}`;
   }
   private premium(fare:TaxiFare){return this.isInterTown(fare)?this.taxi?.interTownPremiumCents??0:0;}
-  offerGuaranteeCents(offer:FareOffer){
+  offerGuaranteeCents(offer:FareOffer,distance?:number){
     if(!this.taxi)return 0;
-    return guaranteedFare(this.taxi.baseCents,this.taxi.perKmCents,this.pairDistance(offer))+this.premium(offer)+collectionSupplement(offer.approachDistance);
+    return guaranteedFare(this.taxi.baseCents,this.taxi.perKmCents,distance??this.pairDistance(offer))+this.premium(offer)+collectionSupplement(offer.approachDistance);
   }
   offerText(offer:FareOffer){
     if(!this.taxi)return '';
