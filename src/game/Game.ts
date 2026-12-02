@@ -133,7 +133,7 @@ class Game {
     this.mainScreenButton=this.settingsPanel.addAction('Main screen',()=>this.leaveForMainScreen());
     this.saveStatus=document.createElement('p');this.saveStatus.setAttribute('role','status');this.saveStatus.className='save-status';
     this.saveButton.parentElement!.append(this.saveStatus);
-    this.openingStatus=document.createElement('p');this.openingStatus.className='save-status opening-record';this.openingStatus.hidden=true;
+    this.openingStatus=document.createElement('p');this.openingStatus.className='opening-record';this.openingStatus.hidden=true;
     this.saveButton.parentElement!.append(this.openingStatus);
     this.world.setDetail(this.settings.detail);
     this.renderer.domElement.addEventListener("click", () => {

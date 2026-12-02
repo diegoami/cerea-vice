@@ -927,6 +927,7 @@ h1 { letter-spacing:0; line-height:1.05; }
 .presentation-settings button:disabled { opacity:.45; }
 .controller-selected { outline:3px solid #e7bf74; outline-offset:2px; }
 .save-status { font-size:20px; color:#e7bf74; }
+.opening-record { font-size:16px; color:#b9c8bf; }
 .controls-settings { pointer-events:auto; position:absolute; inset:24px; z-index:30; overflow:auto; background:#16262e; border:3px solid #a5c3b2; padding:24px; font:24px/1.2 Vice,monospace; }
 .controls-settings[hidden] { display:none; }
 .controls-settings button { font:24px Vice,monospace; background:#304b47; color:#f4e6bb; padding:8px 14px; border:1px solid #819582; cursor:pointer; }
