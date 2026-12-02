@@ -2,6 +2,7 @@ import { inRect, type Point, type Road } from "../world/district";
 import type {NavigationTarget,TaxiStop,TaxiFare} from '../world/schema';
 import { createNavigation } from "../navigation/Navigation";
 import { District } from "../world/district";
+import {firstFarePilot} from './FirstFare';
 export type MissionState = "active" | "overdue" | "success" | "late" | "shift-complete";
 export interface FareReceipt {passenger:string;pickup:string;destination:string;distanceMetres:number;seconds:number;baseCents:number;bonusCents:number;totalCents:number}
 /** One listed fare. Its identity and quote stay fixed until it is accepted or the list is replaced. */
@@ -13,6 +14,8 @@ export interface MissionSnapshot {
  earningsCents:number;bonusEarnedCents:number;receipts:FareReceipt[];directionRequests:{legal:number;unsafe:number};
  approachDistance:number;currentFare:TaxiFare|null;previousFare:TaxiFare|null;fareBoard:FareOffer[];boardSerial:number;boarding:number;
  randomState:number;notice:string;receiptArchive?:ReceiptArchive;
+ /** Optional first-local-fare pilot (#135): index of the pilot fare still to come. Absent outside the pilot. */
+ pilotStep?:number;
 }
 /** The 0.8 single-offer snapshot, migrated by `migrateSnapshot`. */
 export interface LegacyMissionSnapshot extends Omit<MissionSnapshot,'previousFare'|'fareBoard'|'boardSerial'|'boarding'> {offerPending:boolean;offerQuoted:boolean}
@@ -40,6 +43,8 @@ export function createMission(context:District){
 const {district,hotelBay,parkingZones}=context;
 const {shortestRoute,nearestRoad}=createNavigation(context);
 let reachablePairs:TaxiFare[]|undefined;
+const pilot=firstFarePilot(context);
+const samePair=(a:TaxiFare,b:TaxiFare)=>a.pickupId===b.pickupId&&a.destinationId===b.destinationId&&a.passenger===b.passenger;
 class Mission {
   private readonly taxi=district.taxi;
   directionRequests = { legal: 0, unsafe: 0 };
@@ -66,6 +71,8 @@ class Mission {
   private currentFare:TaxiFare|null=null;
   private previousFare:TaxiFare|null=null;
   private randomState=1;
+  /** Next pilot fare while the optional first-local-fare opening is running; null otherwise. */
+  private pilotStep:number|null=null;
   private readonly options:{seed?:number;authored?:boolean};
 
   constructor(options:{seed?:number;authored?:boolean}={}){this.options=options;this.reset();}
@@ -126,7 +133,10 @@ class Mission {
     if(taxi.mixedTownFares&&!this.options.authored){
       const nearest=[...taxi.stops].sort((a,b)=>{const ba=parkingZones.find(p=>p.id===a.bayId)!,bb=parkingZones.find(p=>p.id===b.bayId)!;return Math.hypot(position.x-ba.x,position.z-ba.z)-Math.hypot(position.x-bb.x,position.z-bb.z);})[0];
       const local=taxi.stops.filter(s=>s.townId===nearest.townId);
-      for(let k=0;k<FARE_BOARD_SIZE;k++){
+      // The waiting pilot passenger leads every list issued in their town; the rest is normal dispatch.
+      const lead=this.pilotFare&&pilot!.townId===nearest.townId?this.pilotFare:undefined;
+      if(lead)entries.push({...lead});
+      for(let k=lead?1:0;k<FARE_BOARD_SIZE;k++){
         const pickup=local[Math.floor(this.random()*local.length)];
         let destinations=taxi.stops.filter(s=>s.id!==pickup.id&&(k%2===0?s.townId===pickup.townId:s.townId!==pickup.townId));
         if(k===1){
@@ -134,7 +144,7 @@ class Mission {
           destinations.sort((a,b)=>{const pa=context.nodeById(a.nodeId),pb=context.nodeById(b.nodeId),p=context.nodeById(pickup.nodeId);return Math.hypot(pa.x-p.x,pa.z-p.z)-Math.hypot(pb.x-p.x,pb.z-p.z);});
           const town=destinations[0]?.townId;destinations=destinations.filter(s=>s.townId===town);
         }
-        const open=destinations.filter(s=>!entries.some(e=>e.pickupId===pickup.id&&e.destinationId===s.id));
+        const open=destinations.filter(s=>!entries.some(e=>e.pickupId===pickup.id&&e.destinationId===s.id)&&!(lead&&lead.pickupId===pickup.id&&lead.destinationId===s.id));
         const different=open.filter(s=>!same({pickupId:pickup.id,destinationId:s.id,passenger:''},this.previousFare)),available=different.length?different:open;
         if(!available.length)continue;
         const destination=available[Math.floor(this.random()*available.length)];
@@ -183,6 +193,8 @@ class Mission {
     if(!offer||!offer.quoted||!this.freeDriving||this.finished)return false;
     this.currentFare={passenger:offer.passenger,pickupId:offer.pickupId,destinationId:offer.destinationId};
     this.previousFare={...this.currentFare};
+    // Choosing any other job is choosing normal dispatch: the pilot ends there.
+    if(this.pilotFare&&!samePair(this.currentFare,this.pilotFare))this.pilotStep=null;
     this.approachDistance=offer.approachDistance;this.rideDistance=this.pairDistance(offer);this.rideBudget=Math.max(100,90+this.rideDistance/4.5);
     // Other drivers take the remaining listed fares.
     this.fareBoard=[];this.taxiStage='pickup';this.boarding=0;
@@ -218,12 +230,30 @@ class Mission {
   get potentialBonusCents(){return this.taxi&&this.currentFare&&this.taxiStage==='dropoff'?Math.round(this.taxi.maxBonusCents*Math.max(0,1-this.elapsed/this.rideBudget)):0;}
   get unfinishedPassenger(){return Boolean(this.taxi&&this.currentFare&&this.taxiStage==='dropoff');}
   get routeDistance(){return this.rideDistance;}
+  /** This map offers the optional first-local-fare opening. */
+  get firstFareAvailable(){return Boolean(pilot);}
+  get firstFareActive(){return this.pilotStep!==null;}
+  /** 0 before the first pilot fare is paid, 1 before the return fare is paid; null outside the pilot. */
+  get firstFareStep(){return this.pilotStep;}
+  private get pilotFare(){return pilot&&this.pilotStep!==null?pilot.fares[this.pilotStep]:undefined;}
+  /**
+   * Fresh session only: daylight clock, and the pilot passengers lead lists issued in their town.
+   * The caller places the car in the first pickup bay.
+   */
+  beginFirstFare(){
+    if(!pilot||!this.taxi||this.boardSerial||this.completedFares||this.currentFare)return false;
+    this.pilotStep=0;
+    this.totalElapsed+=(((pilot.hour-this.taxi.startHour)%24)+24)%24*3600/this.taxi.clockRate;
+    const fare=pilot.fares[0],destination=this.stop(fare.destinationId);
+    this.notice=`${fare.passenger} is waiting at this stop for a ride to ${destination.name}. Request fares to read the job, or drive off and find your own work.`;
+    this.revision++;return true;
+  }
 
   reset(){
     this.elapsed=0;this.totalElapsed=0;this.state='active';this.directionRequests={legal:0,unsafe:0};
     this.taxiStage='pickup';this.fareIndex=0;this.earningsCents=0;this.bonusEarnedCents=0;this.receipts=[];this.receiptArchive=undefined;
     this.rideDistance=0;this.rideBudget=180;this.approachDistance=0;this.currentFare=null;this.previousFare=null;
-    this.fareBoard=[];this.boardSerial=0;this.boarding=0;this.departure=null;
+    this.fareBoard=[];this.boardSerial=0;this.boarding=0;this.departure=null;this.pilotStep=null;
     this.randomState=(this.options.seed??Math.floor(Math.random()*4294967296))>>>0;
     this.notice=this.taxi?this.freeNotice():district.mission.hint;
     this.revision++;
@@ -258,6 +288,12 @@ class Mission {
       this.departure={identity:this.passengerIdentity,stopId:destination.id,remaining:DEPARTURE_SECONDS};
       this.fareIndex++;this.taxiStage='pickup';this.elapsed=0;this.currentFare=null;this.approachDistance=0;this.rideDistance=0;
       this.notice=this.freeNotice();
+      if(this.pilotFare&&samePair(fare,this.pilotFare)){
+        const next=pilot!.fares[this.pilotStep!+1];
+        this.pilotStep=next?this.pilotStep!+1:null;
+        // Only a passenger waiting where the taxi already stands; never a hint toward anywhere else.
+        if(next&&next.pickupId===destination.id)this.notice=`${this.receiptNotice(this.receipts.at(-1)!)} ${next.passenger} is waiting at this stop too. Request fares to read the job.`;
+      }
     }
     this.revision++;return true;
   }
@@ -277,7 +313,8 @@ class Mission {
       earningsCents:this.earningsCents,bonusEarnedCents:this.bonusEarnedCents,receipts:this.receipts,directionRequests:this.directionRequests,
       approachDistance:this.approachDistance,currentFare:this.currentFare,previousFare:this.previousFare,fareBoard:this.fareBoard,boardSerial:this.boardSerial,
       boarding:this.boarding,randomState:this.randomState,notice:this.notice,
-      ...(this.receiptArchive?{receiptArchive:this.receiptArchive}:{})});
+      ...(this.receiptArchive?{receiptArchive:this.receiptArchive}:{}),
+      ...(this.pilotStep!==null?{pilotStep:this.pilotStep}:{})});
   }
   restore(value:MissionSnapshot){
     if(this.endless&&value?.state==='shift-complete')value={...value,state:'active',notice:'Service continues. Stop to read your fare or request a new one.'};
@@ -309,12 +346,14 @@ class Mission {
     if(archive!==undefined&&(!this.endless||!archive||!integer(archive.count)||archive.count===0||
       !integer(archive.earningsCents)||!integer(archive.bonusEarnedCents)||archive.bonusEarnedCents>archive.earningsCents||
       value.receipts.length===0||!integer(archive.count+value.receipts.length)))throw new Error('Invalid saved receipt archive');
+    if(value.pilotStep!==undefined&&(!pilot||!Number.isSafeInteger(value.pilotStep)||value.pilotStep<0||value.pilotStep>=pilot.fares.length))throw new Error('Invalid saved first fare');
     if(value.earningsCents!==value.receipts.reduce((n,r)=>n+r.totalCents,archive?.earningsCents??0)||
       value.bonusEarnedCents!==value.receipts.reduce((n,r)=>n+r.bonusCents,archive?.bonusEarnedCents??0))throw new Error('Invalid saved earnings');
     const {elapsed,totalElapsed,state,taxiStage,fareIndex,earningsCents,bonusEarnedCents,receipts,directionRequests,approachDistance,currentFare,previousFare,boardSerial,boarding,randomState,notice}=value;
     const fareBoard=value.fareBoard.map(({id,passenger,pickupId,destinationId,quoted,approachDistance})=>({id,passenger,pickupId,destinationId,quoted,approachDistance}));
     Object.assign(this,structuredClone({elapsed,totalElapsed,state,taxiStage,fareIndex,earningsCents,bonusEarnedCents,receipts,directionRequests,approachDistance,currentFare,previousFare,fareBoard,boardSerial,boarding,randomState,notice}));
     this.receiptArchive=archive?{count:archive.count,earningsCents:archive.earningsCents,bonusEarnedCents:archive.bonusEarnedCents}:undefined;
+    this.pilotStep=value.pilotStep??null;
     if(this.endless)this.compactReceipts();
     this.rideDistance=distance;this.rideBudget=Math.max(100,90+distance/4.5);this.departure=null;
     // Older notices may predate the free-driving flow; rebuild them from state.

@@ -13,6 +13,14 @@ Passengers can cross the old Lower Veronese plain/Verona–Oppeano boundary with
 reload. The demo alternates both kinds and jumps to another town after three paid
 jobs, preserving its score and clock; player travel always follows the roads.
 
+**First local fare (optional pilot).** The briefing offers *First local fare* beside
+Begin game. It starts at 10:00, stopped in Cerea's Biblioteca bay where Giulia is
+waiting. Request fares as usual: her short ride leads the list, and after she pays,
+a second passenger waiting at the same stop leads the next list. Free driving, the
+atlas and the rest of normal dispatch stay available; choosing any other job ends
+the pilot. Nothing points toward either destination, and the atlas marker is
+untouched. See [the pilot and its playtest record](docs/FIRST_FARE_PILOT.md).
+
 ## Legacy standalone maps
 
 The standalone Cerea/Harbor descriptions below remain useful for legacy maps, which
