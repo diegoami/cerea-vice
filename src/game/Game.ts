@@ -22,6 +22,8 @@ import { createHud, type FareChoice, type Screen } from "../ui/Hud";
 import { District, inRect } from "../world/district";
 import {PassengerPresence} from '../world/People';
 import {ControlsPanel} from '../input/ControlsPanel';
+import {firstFarePilot,firstFareStart} from '../mission/FirstFare';
+import {OpeningRecord,type OpeningMode} from './OpeningRecord';
 import {decodeSave,mapDataVersion,mapSignature,MapVersionError,saveKey,SAVE_VERSION,type SaveData} from './Save';
 export function createGame(context:District,towns:readonly Pick<TownEntry,"id"|"name"|"hidden">[]=[{id:context.district.id,name:context.district.name}]){
 const {district}=context;
@@ -92,6 +94,11 @@ class Game {
   private fareBoardReady = false;
   private fareMoveDelay = 0;
   private fareMoveDirection = 0;
+  /** How the next fresh session begins: the normal opening or the optional first local fare (#135). */
+  private startMode:OpeningMode='standard';
+  /** Playtest timings for this fresh session's opening; none after loading a save. */
+  private openingRecord?:OpeningRecord;
+  private openingStatus!:HTMLElement;
 
   constructor(private readonly root: HTMLElement) {
     this.renderer.setPixelRatio(1);
@@ -105,7 +112,7 @@ class Game {
     this.restOverlay.id='rest-overlay';this.restOverlay.hidden=true;this.restOverlay.textContent='Resting · 8 hours';this.restOverlay.setAttribute('role','status');root.append(this.restOverlay);
     this.streamStatus.id="stream-status";this.streamStatus.hidden=true;this.streamStatus.setAttribute("role","status");root.append(this.streamStatus);
     if(this.timingPanel){this.timingPanel.id="performance-stats";this.timingPanel.setAttribute("aria-label","CPU profiling timings");root.append(this.timingPanel);}
-    this.hud = new Hud(root, () => this.activate(), () => this.requestInformation(),(choice,id)=>this.chooseFare(choice,id),()=>this.hasSavedGame(),()=>this.load());
+    this.hud = new Hud(root, () => {if(this.screen==='briefing')this.startMode='standard';this.activate();}, () => this.requestInformation(),(choice,id)=>this.chooseFare(choice,id),()=>this.hasSavedGame(),()=>this.load(),()=>this.beginFirstFare());
     let heardVolume=this.settings.volume;
     this.settingsPanel=new SettingsPanel(this.settings,()=>{this.resize();this.world.setDetail(this.settings.detail);
       // Changing the volume plays a short check tone, even on the paused screens.
@@ -126,6 +133,8 @@ class Game {
     this.mainScreenButton=this.settingsPanel.addAction('Main screen',()=>this.leaveForMainScreen());
     this.saveStatus=document.createElement('p');this.saveStatus.setAttribute('role','status');this.saveStatus.className='save-status';
     this.saveButton.parentElement!.append(this.saveStatus);
+    this.openingStatus=document.createElement('p');this.openingStatus.className='opening-record';this.openingStatus.hidden=true;
+    this.saveButton.parentElement!.append(this.openingStatus);
     this.world.setDetail(this.settings.detail);
     this.renderer.domElement.addEventListener("click", () => {
       if(this.opening||this.screen!=="running" || document.pointerLockElement===this.renderer.domElement)return;
@@ -209,11 +218,14 @@ class Game {
     if(this.screen === "atlas")this.waitForDrivingRelease=true;
     if (this.screen === "briefing" || this.screen === "result") {
       this.hasStarted=true;this.sleepUntil=0;if(this.restOverlay)this.restOverlay.hidden=true;this.traffic?.clear();
-      const startPlace=district.taxi?.endless?chooseStartPlace(context):undefined;
+      const pilot=this.startMode==='first-fare'?firstFarePilot(context):undefined;
+      this.startMode='standard';
+      const startPlace=pilot?firstFareStart(context,pilot):district.taxi?.endless?chooseStartPlace(context):undefined;
       this.car.reset(startPlace);
       this.parking.reset();
       this.mission.reset();
-      if(this.mission.taxiMode){
+      if(pilot)this.mission.beginFirstFare();
+      else if(this.mission.taxiMode){
         try{
           const [pickupId,destinationId]=(localStorage.getItem(`cerea-last-opening-${district.id}`)??'').split('/');
           if(pickupId&&destinationId)this.mission.avoidOpening({passenger:'',pickupId,destinationId});
@@ -221,6 +233,8 @@ class Game {
       }
       this.hud.resetAtlasNotes();
       if(startPlace){this.hud.forgetAtlasMarker(this.car);this.mission.notice=`Starting at ${startPlace.name}. ${this.mission.notice}`;}
+      this.openingRecord=this.mission.taxiMode?new OpeningRecord(pilot?'first-fare':'standard',district.id,this.mission):undefined;
+      this.openingRecord?.store();
       this.cockpit.reset();
       this.motion.reset();
       this.hud.setHint(this.mission.notice);
@@ -233,6 +247,12 @@ class Game {
     this.renderer.domElement.focus({ preventScroll: true });
   }
 
+  /** Optional pilot opening from the briefing: same activation path as Begin game. */
+  private beginFirstFare(){
+    if(this.screen!=='briefing'||!this.mission.firstFareAvailable)return;
+    this.startMode='first-fare';this.activate();
+  }
+
   /** Deliberate stopped request: shows the waiting list, or issues one. Never automatic. */
   private requestFares(worldReady:boolean){
     if(!this.mission.taxiMode||this.mission.finished)return;
@@ -240,7 +260,7 @@ class Game {
     if(!this.parking.stopped||this.car.speed!==0){this.hud.setHint('Come to a complete stop before requesting fares.');return;}
     if(!worldReady){this.hud.setHint('Scenery is still loading. Request fares once it is ready.');return;}
     if(!this.mission.requestFares(this.car))return;
-    if(this.mission.fareBoard[0]?.id===0)try{const first=this.mission.fareBoard[0];localStorage.setItem(`cerea-last-opening-${district.id}`,`${first.pickupId}/${first.destinationId}`);}catch{/* Optional variety only. */}
+    if(this.mission.fareBoard[0]?.id===0&&!this.mission.firstFareActive)try{const first=this.mission.fareBoard[0];localStorage.setItem(`cerea-last-opening-${district.id}`,`${first.pickupId}/${first.destinationId}`);}catch{/* Optional variety only. */}
     this.openFareBoard();
   }
 
@@ -381,7 +401,7 @@ class Game {
     this.hasStarted=false;this.leavePending=false;this.savedThisPause=false;
     this.mainScreenButton.textContent='Main screen';this.saveStatus.textContent='';
     this.sleepUntil=0;this.traffic?.clear();
-    this.mission.reset();this.parking.reset();
+    this.mission.reset();this.parking.reset();this.openingRecord=undefined;this.startMode='standard';
     this.hud.resetAtlasNotes();
     this.opening=new Opening(this.root,context,this.input.bindings,true);
     this.focusWorldChoice=true;
@@ -399,7 +419,7 @@ class Game {
       if(!text){status.textContent=this.mission.endless?'No saved game for this map yet.':'No saved shift for this district yet.';return;}
       const value=decodeSave(context,text);this.sleepUntil=0;if(this.restOverlay)this.restOverlay.hidden=true;this.traffic?.clear();
       if(this.opening){this.opening.dispose();this.opening=undefined;this.demo=undefined;}
-      this.mission.restore(value.mission);Object.assign(this.car,value.car);
+      this.mission.restore(value.mission);Object.assign(this.car,value.car);this.openingRecord=undefined;
       this.parking.reset();this.parking.unsafeStops=value.unsafeStops;this.parking.update(0,this.car,this.car.speed);
       this.hud.restoreAtlas(value.atlas);this.world.updateFrame(this.car);
       this.cockpit.reset();this.motion.reset();this.cockpit.update(1,this.car,0);
@@ -429,6 +449,7 @@ class Game {
       this.hud.setHint(message);
       this.hud.confirmAtlasPosition(this.car, this.parking.zone);
       this.hud.setAtlasInformation(message);
+      if(this.openingRecord?.help('information'))this.openingRecord.store();
     } else this.hud.setHint("Come to a complete stop first, then ask again.");
   }
 
@@ -526,6 +547,7 @@ class Game {
       if (actions.atlas && this.screen === "running") {
         if (this.parking.stopped && this.car.speed === 0) {
           this.hud.prepareAtlas(this.car);
+          if(this.openingRecord?.help('atlas'))this.openingRecord.store();
           this.screen = "atlas";
           this.accumulator = 0;
           this.releaseMouseLook();
@@ -564,6 +586,14 @@ class Game {
       this.world.updateFrame(this.car);
       this.cockpit.update(dt, this.car, actions.glance, actions);
       if(this.screen==='running'){this.checkGateways();if(this.demoRestPending&&!this.mission.departure)this.rest(true);else this.relocateDemo();}
+    }
+    if(this.openingRecord&&!this.opening&&this.hasStarted){
+      if((this.screen==='running'||this.screen==='atlas'||this.screen==='fares')&&!this.sleeping)this.openingRecord.tick(dt);
+      if(this.openingRecord.observe(this.mission))this.openingRecord.store();
+    }
+    if(this.openingStatus){
+      this.openingStatus.hidden=!this.openingRecord||this.screen!=='paused';
+      if(this.openingRecord&&this.screen==='paused'){const text=this.openingRecord.summary();if(this.openingStatus.textContent!==text)this.openingStatus.textContent=text;}
     }
     if(this.mission.revision!==this.missionRevision) {
       this.missionRevision=this.mission.revision;

@@ -61,7 +61,7 @@ class Hud {
   saveAtlas(){return this.atlasNotes.snapshot();}
   restoreAtlas(value:AtlasSnapshot){this.atlasNotes.restore(value);this.atlasInformation='';this.atlasSheet=undefined;setAtlasSheet();this.atlasView.setSheet();this.currentScreen=undefined;}
 
-  constructor(root: HTMLElement, onAction: () => void, onInformation: () => void, private onFare:(choice:FareChoice,id?:number)=>void=()=>{}, private hasSavedGame=()=>false, private onContinue=()=>{}) {
+  constructor(root: HTMLElement, onAction: () => void, onInformation: () => void, private onFare:(choice:FareChoice,id?:number)=>void=()=>{}, private hasSavedGame=()=>false, private onContinue=()=>{}, private onFirstFare=()=>{}) {
     const ui = document.createElement("div");
     ui.id = "hud";ui.dataset.district=district.id;
     ui.innerHTML = `
@@ -143,6 +143,7 @@ class Hud {
       else if (button.hasAttribute("data-atlas-remove")) this.removeAtlasMarker();
       else if (button.hasAttribute("data-atlas-information")) onInformation();
       else if(button.hasAttribute("data-briefing-continue"))this.onContinue();
+      else if(button.hasAttribute("data-briefing-first-fare"))this.onFirstFare();
       else onAction();
     });
     this.overlay.addEventListener("wheel",event=>{
@@ -626,7 +627,7 @@ class Hud {
         <div class="briefing-main">${towns.length>1?`<div class="world-choice"><span class="eyebrow accent">CHOOSE WORLD</span><div class="district-switch" aria-label="Choose world">${towns.map(map=>`<button type="button" data-district="${map.id}" aria-pressed="${map.id===district.id}">${escapeHtml(map.name)}</button>`).join('')}</div><small class="controller-note">D-pad / left stick: choose world or Begin game · A: confirm. Keyboard: ← / →, Enter.</small></div>`:''}<span class="eyebrow accent">CEREA VICE</span>
           <h1 id="screen-title">${mission.taxiMode ? mission.endless?`Taxi driving<br> <em>Day &amp; night</em>`:`Taxi shift<br> <em>${mission.shiftLabel}</em>` : `Find<br> <em>${district.mission.name}</em>`}</h1>
           <p class="intro">${mission.taxiMode ? mission.endless?`Take passengers around the towns at any hour. Rest when you want.`:`Collect passengers and earn as much as you can before ${mission.shiftLabel.split("–")[1]}.` : district.mission.objective}</p>
-          <button type="button">Begin game <span aria-hidden="true">&gt;</span></button>${this.hasSavedGame()?`<div class="briefing-continue"><button type="button" data-briefing-continue>Continue saved ${mission.endless?"game":"shift"}</button><p class="briefing-save-status save-status" role="status"></p></div>`:""}${mission.taxiMode ? "" : `<span class="button-note">${Math.round(district.mission.duration/60)} MINUTE DRIVE</span>`}
+          <button type="button">Begin game <span aria-hidden="true">&gt;</span></button>${this.hasSavedGame()?`<div class="briefing-continue"><button type="button" data-briefing-continue>Continue saved ${mission.endless?"game":"shift"}</button><p class="briefing-save-status save-status" role="status"></p></div>`:""}${mission.firstFareAvailable?`<div class="briefing-pilot"><button type="button" data-briefing-first-fare>First local fare</button><p class="controller-note">Optional: start in Cerea in daylight, stopped where a passenger is waiting. Free driving and the normal fare list stay available.</p></div>`:""}${mission.taxiMode ? "" : `<span class="button-note">${Math.round(district.mission.duration/60)} MINUTE DRIVE</span>`}
         </div>
         <div class="briefing-side"><span class="eyebrow">${district.name.toUpperCase()}</span><p>${mission.taxiMode?`When you want a passenger, stop, request the fare list and accept a fare. Stop in the pickup's named bay to collect them, and again at their destination.`:district.mission.hint}</p><small class="controller-note">${district.attribution}</small>
           <div class="briefing-tip">${mission.taxiMode ? `<b>${mission.endless?"Service never closes. Rest for 8 hours from the pause menu when stopped and free of passengers.":`${mission.shiftLabel} in about ${Math.ceil(mission.duration/60)} active minutes.`}</b><p>Faster rides earn a bigger bonus; slow rides still pay the base fare. The clock runs while you drive and stops while paused or reading the atlas or fare list.</p>` : ""}<b>Lost? Pull over.</b><p>Come to a full stop anywhere, then open the atlas or ask for information. Marked P bays are legal stopping places.</p></div>

@@ -1,6 +1,7 @@
 import {actionLabels,bindingLabel,controlActions,type Bindings} from '../input/Bindings';
 import type {Actions} from '../input/Input';
 import type {District} from '../world/district';
+import {firstFarePilot} from '../mission/FirstFare';
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 
 /** Opening owns only DOM listeners. The renderer's lifetime resize handler stays alive. */
@@ -37,6 +38,7 @@ export class Opening {
       this.element.hidden=true;
     }else if(this.state==='rules'){
       this.state='waiting';const button=document.querySelector<HTMLButtonElement>('.briefing-main > button');if(button){button.disabled=true;button.textContent='Release controls to begin…';}
+      const pilot=document.querySelector<HTMLButtonElement>('[data-briefing-first-fare]');if(pilot)pilot.disabled=true;
     }
   }
   update(dt:number,actions:Actions,released:boolean){
@@ -57,8 +59,9 @@ export class Opening {
     const worlds=Array.from(document.querySelectorAll<HTMLButtonElement>('.district-switch button[data-district]'));
     const begin=document.querySelector<HTMLButtonElement>('.briefing-main > button');
     const resume=document.querySelector<HTMLButtonElement>('[data-briefing-continue]');
+    const pilot=document.querySelector<HTMLButtonElement>('[data-briefing-first-fare]');
     const options=Array.from(document.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('.presentation-settings select,.presentation-settings button:not(:disabled)'));
-    const items:(HTMLButtonElement|HTMLSelectElement)[]=[...worlds,...(begin?[begin]:[]),...(resume?[resume]:[]),...options];
+    const items:(HTMLButtonElement|HTMLSelectElement)[]=[...worlds,...(begin?[begin]:[]),...(resume?[resume]:[]),...(pilot?[pilot]:[]),...options];
     const active=items.findIndex(item=>item===document.activeElement);
     const inOptions=active>=0&&options.includes(items[active]);
     // Native keyboard arrows still edit selects; Enter retains the existing start shortcut.
@@ -77,7 +80,8 @@ export class Opening {
     const focused=items.find(item=>item===document.activeElement);
     if(focused&&actions.interact){
       if(this.ready){
-        if(focused===begin)focused.click();
+        // Starting a session keeps the release-before-driving handshake in activate().
+        if(focused===begin||focused===pilot)focused.click();
         else{
           this.ready=false;
           if(focused.tagName==='SELECT'){
@@ -104,6 +108,7 @@ export class Opening {
       <p>Pause: Esc / P / Start. In fare lists: arrows / left stick / D-pad select, Enter / A accepts, Backspace / B closes, N / Y refreshes. In the atlas: arrows / left stick move the estimate, Enter / A places it, Q / E or LB / RB turn pages; + / −, wheel or triggers zoom; right stick pans; Delete / X clears the marker; T / Esc / B closes.</p>
       ${district.taxi?.endless?'<p>The atlas has regional and town views. It opens the town you are in, without moving your knowledge marker. Home / R3 shows the region; select a town with Enter / A. Drag past a town edge to continue across the region. Between towns, Enter / A records your own estimate. In the street index, arrows or the D-pad select a street and Enter / A opens it.</p>':''}
       <p>Use arrow keys, D-pad or left stick to navigate the opening choices; Enter / A confirms. Scroll the rules with Page Up / Down, mouse wheel, controller right stick, or touch swipe. Touch can operate this opening; driving requires keyboard or a standard controller.</p>
+      ${firstFarePilot(this.context)?'<p>First local fare is an optional start: Cerea in daylight, stopped where a passenger is waiting. Request fares as usual to read her job; normal dispatch stays available.</p>':''}
       <p>Begin game starts a fresh session. Continue a saved shift from this screen. Change controls, picture and sound in the settings panel. During play, pause for Save shift or Main screen to choose a district. Your existing manual save is kept until you deliberately save again.</p>`;
   }
 

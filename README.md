@@ -53,6 +53,10 @@ confirms. Scroll the instructions with Page Up/Down, the wheel, touch swipe or t
 controller's right stick. Atlas arrows move its crosshair or highlight street-index
 entries; Enter / A looks up the selected street without moving your position marker.
 Driving supports keyboard/mouse and standard controllers; touch is for menus.
+**First local fare** is an optional pilot start beside Begin game: Cerea in
+daylight, stopped where a passenger is waiting, with normal dispatch still
+available. The pause menu shows a playtest record comparing either opening's time
+to first boarding and payment. See [the pilot](docs/FIRST_FARE_PILOT.md).
 Use `npm run test:browser` for the production browser opening and
 `npm run test:windows-opening` on WSL/Windows for a disposable native Windows check.
 See [opening implementation and checks](docs/OPENING.md).
