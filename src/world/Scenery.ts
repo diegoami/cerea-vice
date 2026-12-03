@@ -5,7 +5,9 @@ import { roadWidth, inRect, pointInPolygon, projectToSegment, type Point } from 
 import { box, material } from './builders';
 import { District } from "./district";
 import { facades, shutters, facadeTrim as trim, props } from './palette';
-export interface PropPlan extends Point {kind:'tree'|'lamp'|'car'|'person'|'bench'|'dog'|'cow'|'planter';angle:number;}
+export interface PropPlan extends Point {kind:'tree'|'lamp'|'car'|'person'|'bench'|'dog'|'cow'|'planter';angle:number;
+ /** Identity for variants; a tile passes the world position, since its x/z are tile-local. */
+ seed?:string;}
 export interface Sightline {position:Point;viewpoint?:Point}
 export function createScenery(context:District){
 const {district,roads,nodeById,isPaved}=context;
@@ -115,7 +117,8 @@ function dressStreets(parent:THREE.Group,signs:Sightline[]=[],planned=planProps(
   const group=new THREE.Group();group.position.set(p.x,0,p.z);group.rotation.y=p.angle;parent.add(group);
   if(p.kind==='tree'){box(group,0,1.5,0,.35,3,.35,props.trunk);const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(2,0),material(props.crown));crown.position.y=3.4;group.add(crown);}
   if(p.kind==='lamp'){box(group,0,2.7,0,.16,5.4,.16,props.post);const head=box(group,.4,5.4,0,1.2,.15,.4,props.lampHead);if(lively)(head as THREE.Mesh).material=lampGlow??=new THREE.MeshBasicMaterial({color:props.lampHead});}
-  if(p.kind==='car'){const v=carVariant(`${p.x}/${p.z}`);buildCar(group,v.kind,v.colour,colour=>material(colour));}
+  // Parked cars use the shared material cache so the tile batcher can merge them.
+  if(p.kind==='car'){const v=carVariant(p.seed??`${p.x}/${p.z}`);buildCar(group,v.kind,v.colour,colour=>material(colour));}
   if(p.kind==='person')group.add(createPerson(`${p.x}/${p.z}`));
   if(p.kind==='bench'){box(group,0,.5,0,1.9,.14,.6,props.trunk);box(group,0,.95,.25,1.9,.6,.12,props.trunk);for(const x of [-.7,.7])box(group,x,.23,0,.14,.45,.5,props.post);}
   if(p.kind==='planter'){box(group,0,.3,0,.8,.6,.8,0x9e6c53);box(group,0,.65,0,.7,.2,.7,props.crown);for(const x of [-.2,.2])box(group,x,.85,.1,.16,.15,.16,0xdfc08a);}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ground, paving, features, facades, shutters, facadeTrim, props, light, haze, cockpit } from '../src/world/palette';
+import { ground, paving, features, facades, shutters, facadeTrim, props, light, haze, cockpit, carModel } from '../src/world/palette';
 
 const rgb=(c:number|string)=>{const n=typeof c==='number'?c:parseInt(c.slice(1),16);return [n>>16&255,n>>8&255,n&255];};
 const luminance=(c:number|string)=>{const [r,g,b]=rgb(c).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return .2126*r+.7152*g+.0722*b;};
@@ -34,7 +34,7 @@ test('façade-mounted names and plates stand out from every façade colour',()=>
 test('neutral town surfaces no longer lean green, and the palette is not one uniform cast',()=>{
  // Grey-green neutrals multiplied by warm daylight produced the olive town (docs/COLOUR_AND_RESOLUTION.md).
  const neutrals={town:ground.town,...paving,ballast:features.ballast,bank:features.bank,rail:features.rail,
-  post:props.post,platePole:props.platePole,carGlass:props.carGlass,window:facadeTrim.simpleWindow,...cockpit,bounce:light.bounce};
+  post:props.post,platePole:props.platePole,carGlass:carModel.glass,window:facadeTrim.simpleWindow,...cockpit,bounce:light.bounce};
  for(const [name,colour] of Object.entries(neutrals)){const [r,g,b]=rgb(colour);assert.ok(g<=Math.max(r,b),`${name} leans green`);}
  for(const colour of facades){const [r,g]=rgb(colour);assert.ok(r>g,'façades are warm or neutral masonry');}
  // Variety: façade hues and lightness spread; vegetation remains recognisably green.

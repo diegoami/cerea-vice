@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {buildCar,carVariant,fitLength,CAR_BODIES,mergeByMaterial} from '../src/world/CarModels';
+import {buildCar,carVariant,CAR_BODIES,TRAFFIC_BODIES,TRAFFIC_FOOTPRINT,trafficCarModel} from '../src/world/CarModels';
 import {material} from '../src/world/builders';
 import {carModel} from '../src/world/palette';
 
@@ -27,13 +27,29 @@ test('variants are deterministic and spread over bodies and paints',()=>{
  assert.ok(['van'].every(k=>carVariant('x',[k as 'van']).kind===k),'a restricted list is honoured');
 });
 
-test('a traffic car merges to one mesh per material and is scaled to its 3.8 m footprint',()=>{
- for(const kind of CAR_BODIES){
-  const group=new THREE.Group(),shell=new THREE.Group();shell.rotation.y=Math.PI/2;group.add(shell);
-  const car=fitLength(buildCar(new THREE.Group(),kind,carModel.paints[1],shared),3.9);shell.add(car);const before=triangles(group);mergeByMaterial(car);
-  assert.equal(triangles(group),before,'merging keeps every triangle');
-  assert.ok(car.children.length<=8);
+test('a traffic car fits its collision footprint, merges per material and faces the way it drives',()=>{
+ const paints=new Map<number,THREE.Material>(),paint=(c:number)=>{if(!paints.has(c))paints.set(c,new THREE.MeshLambertMaterial({color:c}));return paints.get(c)!;};
+ const kinds=new Set<string>();
+ for(let i=0;i<40;i++){
+  const identity=`traffic:${i}`;kinds.add(carVariant(identity,TRAFFIC_BODIES).kind);
+  const group=trafficCarModel(identity,paint);group.updateMatrixWorld(true);
   const size=new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
-  assert.ok(size.z<=3.92&&size.x<=1.75,`${kind} turned along z: ${size.toArray().map(v=>v.toFixed(2))}`);
+  assert.ok(size.x<=TRAFFIC_FOOTPRINT.width+.001&&size.z<=TRAFFIC_FOOTPRINT.length+.001,`${identity} within the footprint: ${size.toArray().map(v=>v.toFixed(3))}`);
+  assert.ok(size.z>=TRAFFIC_FOOTPRINT.length-.05&&size.x>=TRAFFIC_FOOTPRINT.width-.12,`${identity} fills the footprint`);
+  const meshes:THREE.Mesh[]=[];group.traverse(o=>{if(o instanceof THREE.Mesh)meshes.push(o);});
+  assert.ok(meshes.length<=8&&new Set(meshes.map(m=>m.material)).size===meshes.length,'one mesh per material');
+  // A Car at heading 0 drives towards -z, and Traffic.render sets rotation.y=-heading.
+  const centre=(colour:number)=>new THREE.Box3().setFromObject(meshes.find(m=>m.material===paints.get(colour))!).getCenter(new THREE.Vector3());
+  assert.ok(centre(carModel.headlamp).z<-1.5&&centre(carModel.taillamp).z>1.5,'headlamps lead, tail lamps trail');
  }
+ assert.ok(!kinds.has('bubble')&&kinds.size===TRAFFIC_BODIES.length);
+});
+
+test('a parked car is varied by its world position, not its tile-local one',async()=>{
+ const {createScenery}=await import('../src/world/Scenery');const {District}=await import('../src/world/district');
+ const cerea=(await import('../public/maps/cerea.json')).default;const scenery=createScenery(new District(cerea as never));
+ const paintOf=(seed:string)=>{const g=new THREE.Group();scenery.dressStreets(g,[],[{x:10,z:20,kind:'car',angle:0,seed}]);const colours=new Set<number>();g.traverse(o=>{if(o instanceof THREE.Mesh)colours.add((o.material as THREE.MeshLambertMaterial).color.getHex());});return [...colours].sort().join();};
+ const [a,b]=['1000/2000','1250/2000'];assert.notDeepEqual(carVariant(a),carVariant(b));
+ assert.notEqual(paintOf(a),paintOf(b),'two tiles with a car at the same local offset differ');
+ assert.equal(paintOf(a),paintOf(a));
 });

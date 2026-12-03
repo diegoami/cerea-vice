@@ -83,7 +83,7 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
   else piece.add(createPerson(`pedestrian:${item.road}:${Math.round(item.x)}/${Math.round(item.z)}`));
  }
  const life=scenery.planLife(ref.bounds,payload.ground==='rural',[...payload.plates,...payload.boards]);
- scenery.dressStreets(detail,[],[...payload.props,...life].map(p=>({...p,...local(p)})));
+ scenery.dressStreets(detail,[],[...payload.props,...life].map(p=>({...p,...local(p),seed:`${p.x}/${p.z}`})));
  group.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material))o.material=materials.use(o.material);});
  const batch=(parent:THREE.Group,exclude?:THREE.Object3D[])=>{
   parent.updateMatrixWorld(true);const groups=new Map<THREE.Material,THREE.BufferGeometry[]>(),originals:THREE.Mesh[]=[];

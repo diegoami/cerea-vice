@@ -88,10 +88,23 @@ export function buildCar<T extends THREE.Object3D>(parent:T,kind:CarBodyKind,col
  return parent;
 }
 
-/** Shrink a built car uniformly so its full length (lamps included) fits `max` metres. */
-export function fitLength<T extends THREE.Object3D>(group:T,max:number):T{
- const length=new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()).x;
- if(length>max)group.scale.multiplyScalar(max/length);return group;
+/** Squeeze a built car (front +x) so its full length and width, lamps and hubcaps included, fit the given box. */
+export function fitFootprint<T extends THREE.Object3D>(group:T,length:number,width:number):T{
+ group.scale.set(1,1,1);group.updateMatrixWorld(true);const size=new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+ group.scale.set(Math.min(1,length/size.x),1,Math.min(1,width/size.z));return group;
+}
+/** The traffic car's collision footprint (`carFootprint` in Traffic.ts). */
+export const TRAFFIC_FOOTPRINT={width:1.55,length:3.8};
+/** Bodies long enough to fill the traffic footprint; the bubble car would leave half a metre of it empty. */
+export const TRAFFIC_BODIES=CAR_BODIES.filter(k=>k!=='bubble');
+/**
+ * A traffic car: front faces -z (the direction a `Car` drives at heading 0),
+ * fitted to its collision footprint and merged to one mesh per material.
+ */
+export function trafficCarModel(identity:string,paint:Paint){
+ const group=new THREE.Group(),shell=new THREE.Group();shell.rotation.y=Math.PI/2;group.add(shell);
+ const v=carVariant(identity,TRAFFIC_BODIES),car=fitFootprint(buildCar(new THREE.Group(),v.kind,v.colour,paint),TRAFFIC_FOOTPRINT.length,TRAFFIC_FOOTPRINT.width);
+ shell.add(car);mergeByMaterial(car);return group;
 }
 /** Merge one model's meshes by material, for a car drawn on its own (traffic). */
 export function mergeByMaterial(group:THREE.Object3D){
