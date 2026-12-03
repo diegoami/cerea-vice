@@ -15,7 +15,12 @@ export const facades=[0xd2a878,0xdcc8a6,0xca9680,0xc4beb2];
 /** Shutters per façade: green persiane, walnut, slate blue, oxblood. */
 export const shutters=['#556a4a','#6f513f','#4e5f6c','#7a4b3e'];
 export const facadeTrim={plinth:'#a08b72',frame:'#e8dac1',glass:'#2f3d47',slat:'#2b2a28',mullion:'#c7b99b',doorGlass:'#7d8d96',simpleWindow:0x4c5a62};
-export const props={trunk:0x685744,crown:0x5b7444,post:0x4a5054,lampHead:0xd3c8a5,carBody:0x8d6953,carGlass:0x6f828f,tyre:0x293537,platePole:0x6b6d6e};
+export const props={trunk:0x685744,crown:0x5b7444,post:0x4a5054,lampHead:0xd3c8a5,tyre:0x293537,platePole:0x6b6d6e};
+/** Procedural cars (#94): period paints, faded rather than saturated, plus shared trim. */
+export const carModel={
+ paints:[0xb5533f,0xe2d8bd,0x46705a,0x7fa3bd,0xcf9f45,0xe7e4dc,0x8d6953,0x9a4a5a],
+ glass:0x3f5868,trim:0x3a3c3e,tyre:0x232628,hub:0xc9c6bd,headlamp:0xf1e3b0,taillamp:0xb23a2c,
+};
 export const light={sun:0xffe6c0,sky:0xfff0dc,bounce:0x6f665a};
 /** Haze from early/late light to midday; the fog uses the same colour as the horizon. */
 export const haze={low:0xc9b29c,high:0xaeb8c0,initial:0xb3b6b4};

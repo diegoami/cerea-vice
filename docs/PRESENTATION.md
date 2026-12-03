@@ -91,6 +91,21 @@ The data has none in Cerea. The 9.9 km of pedestrian streets are in Verona's cen
 Libertà, Piazza Giuseppe Garibaldi) and San Giovanni Lupatoto (Piazza Umberto I). Footways,
 steps and paths keep their existing treatment.
 
+### Cars (#94, phase 2)
+
+Parked and traffic cars are built in code by `src/world/CarModels.ts`, in a chunky,
+slightly cartoonish style rather than from imported models. There are five generic
+1980s body styles: hatchback, saloon, estate, van and a small "bubble" car. Each has
+a rounded extruded body with wheel arches, a glasshouse with a door pillar, big
+wheels with bright hubcaps, round headlamps, tail lamps and bumpers. Body style and
+one of eight faded period paints are picked from a hash of the car's world
+position, so a parked car never changes and tiles do not repeat each other. Every
+body is 1,076 triangles in 19 parts with seven materials (paint, glass, trim, tyre,
+hub and two lamps), which the tile batcher merges by material as before. Traffic
+uses the four full-size bodies, squeezed to the 3.8 × 1.55 m footprint it collides
+with and merged to one mesh per material. Placement, collisions, traffic behaviour
+and the Simple preset (which shows no cars) are unchanged.
+
 ## Asset provenance
 
 All façade, roof and sky pixels are painted at runtime by project code in
