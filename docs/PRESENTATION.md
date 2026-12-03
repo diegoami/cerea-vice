@@ -71,6 +71,26 @@ readable at low resolution; Sharp is the explicit fallback, not enlarged arrow
 boards or automatic navigation. Mirrors keep their rear cameras, 320×192 render
 targets and 10 Hz updates. Both housings remain visible in the new screenshots.
 
+### Pedestrian streets (#95)
+
+OSM `pedestrian` and `living_street` ways stay drivable exactly as before; only their
+look changes (`src/world/pedestrianStreets.ts`). They are paved in warm stone
+with pale cross-bands every 3 m and no centre dashes, a little below asphalt so a
+crossing car street keeps its surface. Where one meets a car street, a pair of
+dark bollards stands at the kerbs 6 m in, never across the carriageway. Every 18 m
+a terracotta planter sits at one edge, and on streets at least 7 m wide some slots
+have a person standing at the opposite edge. Placement is deterministic per tile,
+avoids buildings, bays, car carriageways and street-name plate and board
+sightlines, and plans the whole world in about 35 ms. Paving and bollards show in
+both scenery presets; planters and people only with Detailed scenery. None of it is
+a collider. The town atlas fills these streets with stone colour and a dashed
+centre, with a key entry; the regional map is unchanged.
+
+The data has none in Cerea. The 9.9 km of pedestrian streets are in Verona's centre
+(Via Giuseppe Mazzini, Corso Porta Borsari, Piazza Bra), Legnago (Via Duomo, Piazza della
+Libertà, Piazza Giuseppe Garibaldi) and San Giovanni Lupatoto (Piazza Umberto I). Footways,
+steps and paths keep their existing treatment.
+
 ## Asset provenance
 
 All façade, roof and sky pixels are painted at runtime by project code in

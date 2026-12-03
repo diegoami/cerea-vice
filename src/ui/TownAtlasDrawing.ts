@@ -1,4 +1,6 @@
 import {roadWidth,type District,type Point,type Rect} from '../world/district';
+import type {Road} from '../world/schema';
+import {isPedestrianStreet} from '../world/pedestrianStreets';
 import {atlasLabel} from '../world/placeNames';
 import type {AtlasSheet} from '../navigation/AtlasSheets';
 
@@ -29,12 +31,19 @@ export function drawTownAtlas(context:District,sheet:AtlasSheet|undefined,sheets
   // without asking the SVG renderer to process thousands of invisible streets.
   return !sheets.some(s=>[a,b].every(p=>p.x>=s.minX&&p.x<=s.minX+s.width!&&p.z>=s.minZ&&p.z<=s.minZ+s.depth!));
  });
- const roadPaths=(tier:number,extra:number)=>{
+ const roadPaths=(tier:number,extra:number,pick:(r:Road)=>boolean=()=>true)=>{
   const groups=new Map<number,string[]>();
-  for(const r of roads){if(tierFor(r.roadClass)!==tier)continue;const a=context.nodeById(r.a),b=context.nodeById(r.b),width=regional?Math.max(roadWidth(r),paper.span/450)+(extra?paper.span/900:0):roadWidth(r)+extra,list=groups.get(width)??[];list.push(`M ${a.x} ${a.z} L ${b.x} ${b.z}`);groups.set(width,list);}
+  for(const r of roads){if(tierFor(r.roadClass)!==tier||!pick(r))continue;const a=context.nodeById(r.a),b=context.nodeById(r.b),width=regional?Math.max(roadWidth(r),paper.span/450)+(extra?paper.span/900:0):roadWidth(r)+extra,list=groups.get(width)??[];list.push(`M ${a.x} ${a.z} L ${b.x} ${b.z}`);groups.set(width,list);}
   return [...groups].map(([width,paths])=>`<path d="${paths.join(' ')}" stroke-width="${width}"/>`).join('');
  };
- const roadDrawing=[3,2,1].map(tier=>`<g data-road-tier="${tier}"><g fill="none" stroke="#8b8e76" stroke-linecap="round">${roadPaths(tier,2)}</g><g fill="none" stroke="#f9f2df" stroke-linecap="round">${roadPaths(tier,0)}</g></g>`).join('');
+ // Pedestrian streets (#95) keep their outline but are filled with stone colour and a dashed centre, never the cream of car streets.
+ const pedestrian=(r:Road)=>isPedestrianStreet(r),car=(r:Road)=>!isPedestrianStreet(r);
+ const pedestrianDrawing=(tier:number)=>{
+  const fill=roadPaths(tier,0,pedestrian);if(!fill)return '';
+  const centre=roads.filter(r=>pedestrian(r)&&tierFor(r.roadClass)===tier).map(r=>{const a=context.nodeById(r.a),b=context.nodeById(r.b);return `M ${a.x} ${a.z} L ${b.x} ${b.z}`;}).join(' ');
+  return `<g data-road-kind="pedestrian"><g fill="none" stroke="#e3c9a0" stroke-linecap="round">${fill}</g><path d="${centre}" fill="none" stroke="#a8876f" stroke-width="${.8*u}" stroke-dasharray="${2*u} ${1.5*u}"/></g>`;
+ };
+ const roadDrawing=[3,2,1].map(tier=>`<g data-road-tier="${tier}"><g fill="none" stroke="#8b8e76" stroke-linecap="round">${roadPaths(tier,2)}</g><g fill="none" stroke="#f9f2df" stroke-linecap="round">${roadPaths(tier,0,car)}</g>${regional?'':pedestrianDrawing(tier)}</g>`).join('');
  const buildings=regional?'':district.buildings.filter(b=>b.points&&overlaps(b.points,paper)).map(b=>polygon([b.points!,...(b.holes??[])])).join(' ');
  const areas=[...(district.waterAreas??[]).filter(a=>overlaps(a.points,paper)).map(a=>`<path d="${polygon([a.points,...(a.holes??[])])}" fill="#9cbfc1"/>`),...(!regional?(district.pavedAreas??[]).filter(a=>overlaps(a.points,paper)).map(a=>`<path d="${polygon([a.points,...(a.holes??[])])}" fill="#e9e0c9"/>`):[])].join('');
  const featureGroups=new Map<string,string[]>();
