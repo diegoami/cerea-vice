@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {createCar,type Car,type CollisionSource} from '../driving/Car';
 import {idleActions} from '../game/DemoDriver';
+import {buildCar,carVariant,fitLength,mergeByMaterial} from './CarModels';
 import {inRect,projectToSegment,roadWidth,type District,type Point,type Rect,type Road} from './district';
 import type {LocalFrame} from './LocalFrame';
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -27,11 +28,11 @@ export class Traffic {
  private model(){
   const group=new THREE.Group();group.name='Local traffic';
   const paint=(colour:number,basic=false)=>{let m=this.paints.get(colour);if(!m){m=basic?new THREE.MeshBasicMaterial({color:colour}):new THREE.MeshLambertMaterial({color:colour});this.paints.set(colour,m);this.materials.push(m);}return m;};
-  const body=paint([0x957866,0x7897a9,0x8d9d73][this.sequence%3]),glass=paint(0x4c6675),tyre=paint(0x26292a),lamp=paint(0xe3cd9a,true);
-  const box=(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);group.add(mesh);};
-  box(0,.6,0,1.55,.65,3.8,body);box(0,1.12,.1,1.35,.55,1.9,glass);box(0,1.42,.1,1.4,.1,1.95,body);
-  for(const x of [-.77,.77])for(const z of [-1.2,1.2])box(x,.3,z,.18,.6,.55,tyre);
-  for(const x of [-.5,.5])box(x,.65,-1.93,.3,.2,.05,lamp);
+  // The model is built front-to-+x; turn it so the front faces -z like the footprint.
+  const shell=new THREE.Group();shell.rotation.y=Math.PI/2;group.add(shell);
+  // Traffic cars are scaled to the 3.8 m footprint they collide with.
+  const v=carVariant(`traffic:${this.sequence}`),car=fitLength(buildCar(new THREE.Group(),v.kind,v.colour,paint),3.9);
+  shell.add(car);mergeByMaterial(car);
   this.scene.add(group);return group;
  }
  private lane(road:Road,from:string,to:string,at:Point){const a=this.context.nodeById(from),b=this.context.nodeById(to),length=distance(a,b)||1,offset=Math.min(1.9,roadWidth(road)/2-1.2)*(this.context.district.drivingSide==='left'?-1:1);return {x:at.x-(b.z-a.z)/length*offset,z:at.z+(b.x-a.x)/length*offset};}
