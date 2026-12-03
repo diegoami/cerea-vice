@@ -764,10 +764,10 @@ h1 em {
 .atlas-margin ul { list-style: none; padding: 0; font: 20px/2.4 "Vice", monospace; }
 .atlas-margin li { display: flex; align-items: center; gap: 10px; }
 .atlas-margin b { display: inline-block; width: 18px; text-align: center; }
-.atlas-key-road, .atlas-key-building, .atlas-key-water { display: inline-block; width: 18px; height: 10px; border: 1px solid #8b8e76; background: #f9f2df; }
+.atlas-key-road, .atlas-key-building, .atlas-key-water { display: inline-block; flex: 0 0 auto; width: 18px; height: 10px; border: 1px solid #8b8e76; background: #f9f2df; }
 .atlas-key-building { background: #b1a289; }
 .atlas-key-water { background: #9cbfc1; }
-.atlas-key-pedestrian { display:inline-block; width:18px; height:10px; border:1px solid #8b8e76; background:repeating-linear-gradient(90deg,#a8876f 0 4px,#e3c9a0 4px 7px); }
+.atlas-key-pedestrian { display:inline-block; flex:0 0 auto; width:18px; height:10px; border:1px solid #8b8e76; background:repeating-linear-gradient(90deg,#a8876f 0 4px,#e3c9a0 4px 7px); }
 .atlas-margin .atlas-margin-note { font-style: italic; border-top: 1px solid #b4ad91; padding-top: 14px; }
 .atlas-footer { border-top: 1px solid #9d9f87; display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; gap: 10px; }
 .atlas-footer button { border: 1px solid #8b8e76; }

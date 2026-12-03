@@ -87,8 +87,8 @@ a collider. The town atlas fills these streets with stone colour and a dashed
 centre, with a key entry; the regional map is unchanged.
 
 The data has none in Cerea. The 9.9 km of pedestrian streets are in Verona's centre
-(Via Mazzini, Corso Porta Borsari, Piazza Bra), Legnago (Via Duomo, Piazza della
-Libertà, Piazza Garibaldi) and San Giovanni Lupatoto (Piazza Umberto I). Footways,
+(Via Giuseppe Mazzini, Corso Porta Borsari, Piazza Bra), Legnago (Via Duomo, Piazza della
+Libertà, Piazza Giuseppe Garibaldi) and San Giovanni Lupatoto (Piazza Umberto I). Footways,
 steps and paths keep their existing treatment.
 
 ## Asset provenance
