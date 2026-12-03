@@ -8,7 +8,9 @@ import {createScenery} from '../Scenery';
 import type {Point,Rect,Bounds} from '../schema';
 import type {TileRef,TilePayload} from './schema';
 import {PLATE_RADIUS} from './TileStream';
-import {ground,paving,features as feature} from '../palette';
+import {ground,paving,pedestrianFurniture,props as propColours,features as feature} from '../palette';
+import {BAND_SPACING,isPedestrianStreet,planPedestrianStreets} from '../pedestrianStreets';
+import {createPerson} from '../People';
 import {roadsideBoards} from '../roadsideBoards';
 export type Surfaces=ReturnType<ReturnType<typeof createScenery>['createFacadeMaterials']>;
 export interface RenderedTile {group:THREE.Group;anchor:Point;bounds:Bounds;setDetail(enabled:boolean):void;updatePlates(distance:number):void;dispose():void}
@@ -43,9 +45,18 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
   const geometry=new THREE.ShapeGeometry(shape);geometry.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geometry,material(paving.square));mesh.position.y=.03;group.add(mesh);
  }
  for(const index of payload.features){const f=context.district.features[index];for(let i=0;i<f.points.length-1;i++){const a=local(f.points[i]),b=local(f.points[i+1]);strip(group,a,b,f.width,0,.05,f.kind==='water'?feature.water:feature.ballast);if(f.kind==='rail'){const length=Math.hypot(b.x-a.x,b.z-a.z)||1,nx=-(b.z-a.z)/length*.8,nz=(b.x-a.x)/length*.8;for(const side of [-1,1])strip(group,{x:a.x+side*nx,z:a.z+side*nz},{x:b.x+side*nx,z:b.z+side*nz},.12,.09,.1,feature.rail);}}}
- for(const index of payload.roads){const r=context.roads[index],a=local(context.nodeById(r.a)),b=local(context.nodeById(r.b)),w=roadWidth(r);strip(group,a,b,w+2.5,.01,.08,paving.verge);strip(group,a,b,w,.075,.06,paving.road);
+ for(const index of payload.roads){const r=context.roads[index],a=local(context.nodeById(r.a)),b=local(context.nodeById(r.b)),w=roadWidth(r);strip(group,a,b,w+2.5,.01,.08,paving.verge);
+  const length=Math.hypot(b.x-a.x,b.z-a.z);
+  if(isPedestrianStreet(r)){
+   // Stone paving sits just below asphalt, so a car street keeps its surface where the two meet.
+   strip(group,a,b,w,.07,.06,paving.pedestrian);
+   const cap=new THREE.Mesh(new THREE.CylinderGeometry(w/2,w/2,.06,12),material(paving.pedestrian));cap.position.set(a.x,.07,a.z);group.add(cap);
+   for(let t=BAND_SPACING/2;t<length-.4;t+=BAND_SPACING)strip(group,{x:a.x+(b.x-a.x)*t/length,z:a.z+(b.z-a.z)*t/length},{x:a.x+(b.x-a.x)*(t+.4)/length,z:a.z+(b.z-a.z)*(t+.4)/length},w,.1,.02,paving.pedestrianBand);
+   continue;
+  }
+  strip(group,a,b,w,.075,.06,paving.road);
   const cap=new THREE.Mesh(new THREE.CylinderGeometry(w/2,w/2,.06,12),material(paving.road));cap.position.set(a.x,.075,a.z);group.add(cap);
-  const length=Math.hypot(b.x-a.x,b.z-a.z);for(let t=10;t<length-8;t+=12)strip(group,{x:a.x+(b.x-a.x)*t/length,z:a.z+(b.z-a.z)*t/length},{x:a.x+(b.x-a.x)*(t+3)/length,z:a.z+(b.z-a.z)*(t+3)/length},.15,.12,.025,paving.dash);
+  for(let t=10;t<length-8;t+=12)strip(group,{x:a.x+(b.x-a.x)*t/length,z:a.z+(b.z-a.z)*t/length},{x:a.x+(b.x-a.x)*(t+3)/length,z:a.z+(b.z-a.z)*(t+3)/length},.15,.12,.025,paving.dash);
   if(r.bridge){const nx=-(b.z-a.z)/length*(w/2+.5),nz=(b.x-a.x)/length*(w/2+.5);for(const s of [-1,1])strip(group,{x:a.x+nx*s,z:a.z+nz*s},{x:b.x+nx*s,z:b.z+nz*s},.2,1,.2,paving.bridgeRail);}
  }
  const buildings=payload.buildings.map(localRect);
@@ -63,6 +74,14 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  }
  const present=roadsideBoards(context);
  for(const p of [...payload.boards.flatMap(raw=>{const p=present(raw);return p?[p]:[];}),...present.additional(ref.bounds)]){const q=local(p.position);if(p.mounted)sign(group,q.x,p.height,q.z,p.rows,p.width,p.angle,p.color);else signpost(group,q.x,q.z,p.rows,p.angle,p.color,p.width,p.height);}
+ // Pedestrian-street furniture is scenery only: bollards in both presets, planters and people with detail.
+ for(const item of planPedestrianStreets(context,payload.roads,[...payload.plates,...payload.boards].map(s=>s.position))){
+  const q=local(item);
+  if(item.kind==='bollard'){box(group,q.x,.45,q.z,.22,.9,.22,pedestrianFurniture.bollard);box(group,q.x,.93,q.z,.26,.08,.26,pedestrianFurniture.bollardCap);continue;}
+  const piece=new THREE.Group();piece.position.set(q.x,0,q.z);piece.rotation.y=item.angle;detail.add(piece);
+  if(item.kind==='planter'){box(piece,0,.35,0,1.4,.7,.7,pedestrianFurniture.planter);box(piece,0,.8,0,1.2,.35,.55,propColours.crown);}
+  else piece.add(createPerson(`pedestrian:${item.road}:${Math.round(item.x)}/${Math.round(item.z)}`));
+ }
  const life=scenery.planLife(ref.bounds,payload.ground==='rural',[...payload.plates,...payload.boards]);
  scenery.dressStreets(detail,[],[...payload.props,...life].map(p=>({...p,...local(p)})));
  group.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material))o.material=materials.use(o.material);});

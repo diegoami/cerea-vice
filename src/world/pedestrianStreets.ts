@@ -1,0 +1,61 @@
+import type {District} from './district';
+import {inRect,projectToSegment,roadWidth} from './district';
+import type {Point,Road} from './schema';
+
+/**
+ * Pedestrian streets (#95) stay drivable exactly as before. This module only
+ * decides how they look: stone paving instead of asphalt, a pair of kerbside
+ * bollards where one meets a car street, planters along the sides and a few
+ * people standing near the edges. Nothing here is a collider, a traffic rule
+ * or a hint toward any destination; it never moves the car or the atlas marker.
+ */
+export const isPedestrianStreet=(road:Pick<Road,'roadClass'>)=>road.roadClass==='pedestrian'||road.roadClass==='living_street';
+
+export type PedestrianKind='bollard'|'planter'|'person';
+export interface PedestrianItem extends Point {kind:PedestrianKind;angle:number;road:number}
+
+/** Paving cross-bands, metres apart along the street. */
+export const BAND_SPACING=3;
+const FIRST_SLOT=9,SLOT_SPACING=18,ENTRANCE_SETBACK=6;
+/** People only where they can stand clear of a car driving the middle of the street. */
+const PERSON_MIN_WIDTH=7;
+/** Minimum spacing between planters and people, and from street-name plates and boards. */
+const ITEM_GAP=5,SIGN_GAP=6;
+
+/**
+ * Deterministic dressing for the given road indices (a tile's own roads).
+ * `signs` are plate/board positions whose sightlines must stay clear.
+ */
+export function planPedestrianStreets(context:District,roadIndices:readonly number[],signs:readonly Point[]=[]):PedestrianItem[]{
+ const result:PedestrianItem[]=[];
+ const carRoadAt=(p:Point)=>context.roadGrid.at(p,12).some(r=>{
+  if(isPedestrianStreet(r))return false;
+  const q=projectToSegment(p,context.nodeById(r.a),context.nodeById(r.b));
+  return Math.hypot(q.x-p.x,q.z-p.z)<roadWidth(r)/2+1;
+ });
+ const blocked=(p:Point,kind:PedestrianKind)=>
+  context.buildings.at(p,1).some(b=>inRect(p,b,-.3))||
+  context.parkingZones.some(b=>inRect(p,b,-2))||
+  context.inWaterArea(p)||carRoadAt(p)||
+  signs.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<SIGN_GAP)||
+  (kind!=='bollard'&&result.some(q=>q.kind!=='bollard'&&Math.hypot(q.x-p.x,q.z-p.z)<ITEM_GAP));
+ const add=(item:PedestrianItem)=>{if(!blocked(item,item.kind))result.push(item);};
+ for(const index of [...roadIndices].sort((a,b)=>a-b)){
+  const road=context.roads[index];if(!road||!isPedestrianStreet(road))continue;
+  const a=context.nodeById(road.a),b=context.nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z);if(length<1)continue;
+  const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length,nx=-uz,nz=ux,w=roadWidth(road),angle=Math.atan2(-uz,ux);
+  const at=(t:number,side:number)=>({x:a.x+ux*t+nx*side,z:a.z+uz*t+nz*side});
+  // Bollards mark where a car street gives way to the pedestrian one; they stand at the kerbs, never across it.
+  // Set back far enough to clear the crossing carriageway; a short segment gets them at whichever end it can.
+  if(length>=ENTRANCE_SETBACK+1)for(const [node,t] of [[road.a,ENTRANCE_SETBACK],[road.b,length-ENTRANCE_SETBACK]] as const){
+   if(!(context.adjacency.get(node)??[]).some(r=>!isPedestrianStreet(r)))continue;
+   for(const side of [-1,1])add({...at(t,side*(w/2-.35)),kind:'bollard',angle,road:index});
+  }
+  for(let t=FIRST_SLOT,slot=0;t<=length-6;t+=SLOT_SPACING,slot++){
+   const side=(index+slot)%2?1:-1;
+   add({...at(t,side*(w/2-.7)),kind:'planter',angle,road:index});
+   if(w>=PERSON_MIN_WIDTH&&t+SLOT_SPACING/2<=length-3&&(index*7+slot)%3!==2)add({...at(t+SLOT_SPACING/2,-side*(w/2-1.3)),kind:'person',angle:angle+((index*37+slot*91)%628)/100,road:index});
+  }
+ }
+ return result;
+}
