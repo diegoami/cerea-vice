@@ -106,6 +106,22 @@ uses the four full-size bodies, squeezed to the 3.8 × 1.55 m footprint it colli
 with and merged to one mesh per material. Placement, collisions, traffic behaviour
 and the Simple preset (which shows no cars) are unchanged.
 
+### People (#94, phase 3)
+
+Every person is built in code by `src/world/PersonModels.ts`, in the same chunky,
+slightly cartoonish style as the cars: a big round head with white eyes, dark
+pupils, a nose and a mouth, and a rounded capsule body and limbs with round hands.
+A hash of the identity picks one of four skin tones, five hair colours and four
+hair styles (short, long, bun, bald), an outfit (trousers, skirt, dress or long
+coat) in one of eight tops and five bottoms, and sometimes a cap, a beret or a bag.
+It also varies height and build, so the same passenger always looks the same.
+Roadside and pedestrian-street figures are merged to one mesh per colour. The
+walking passenger keeps hip and shoulder joints and swings opposite arms and legs
+as they walk to or from the taxi, then stands still to sit down. The seated
+passenger in the cockpit folds its legs and is capped at the old figure's 1.42 m
+head height, so it stays under the roof. Placement, boarding and dropoff are
+unchanged, and taxi stops still show no waiting figures.
+
 ## Asset provenance
 
 All façade, roof and sky pixels are painted at runtime by project code in
