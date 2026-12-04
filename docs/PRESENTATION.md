@@ -115,11 +115,17 @@ A hash of the identity picks one of four skin tones, five hair colours and four
 hair styles (short, long, bun, bald), an outfit (trousers, skirt, dress or long
 coat) in one of eight tops and five bottoms, and sometimes a cap, a beret or a bag.
 It also varies height and build, so the same passenger always looks the same.
-Roadside and pedestrian-street figures are merged to one mesh per colour. The
-walking passenger keeps hip and shoulder joints and swings opposite arms and legs
+
+Full figures cost about 1,600 triangles, so streamed tiles show them only near the
+taxi. A tile within 40 m of the car (by its nearest edge) builds full figures. Past
+70 m it frees them again and shows cheap nine-box stand-ins in the same colours,
+height and build, about 108 triangles each. Both kinds are merged to one mesh per
+colour per tile. Small legacy maps draw full figures throughout.
+
+The walking passenger keeps hip and shoulder joints and swings opposite arms and legs
 as they walk to or from the taxi, then stands still to sit down. The seated
-passenger in the cockpit folds its legs and is capped at the old figure's 1.42 m
-head height, so it stays under the roof. Placement, boarding and dropoff are
+passenger in the cockpit folds its legs, and its height alone is capped at the old
+figure's 1.42 m head top, so it stays under the roof without getting narrower. Placement, boarding and dropoff are
 unchanged, and taxi stops still show no waiting figures.
 
 ## Asset provenance

@@ -42,3 +42,38 @@ test('the walking passenger swings opposite legs and arms, and stands still at r
  walkPose(walker,.25,0);assert.ok([...limbs.legs,...limbs.arms].every(l=>l.rotation.x===0||Object.is(l.rotation.x,-0)));
  assert.equal(createPerson('Giulia').userData.limbs,undefined,'roadside figures stay merged');
 });
+
+test('a distant stand-in matches the full figure in colours and size at a fraction of the cost',async()=>{
+ const {createDistantPerson}=await import('../src/world/PersonModels');
+ for(const id of ids.slice(0,40)){
+  const full=new THREE.Box3().setFromObject(createPerson(id)),far=createDistantPerson(id),box=new THREE.Box3().setFromObject(far);
+  assert.ok(Math.abs(box.min.y)<.01&&Math.abs(box.max.y-full.max.y)<.25,`${id}: ${box.max.y.toFixed(2)} vs ${full.max.y.toFixed(2)}`);
+  assert.ok(triangles(far)<=120&&meshes(far).length<=6,`${id}: ${triangles(far)} triangles, ${meshes(far).length} colours`);
+  const look=personLook(id),colours=new Set(meshes(far).map(m=>(m.material as THREE.MeshLambertMaterial).color.getHex()));
+  assert.ok(colours.has(look.skin)&&colours.has(look.top),'same skin and clothes');
+ }
+});
+
+test('a tile draws cheap people until the taxi is near, then full figures, and back',async()=>{
+ const {renderTile}=await import('../src/world/streaming/renderTile');const {TileMaterials}=await import('../src/world/streaming/TileMaterials');
+ const {PEOPLE_RADIUS}=await import('../src/world/streaming/TileStream');const {District}=await import('../src/world/district');
+ const {readFileSync}=await import('node:fs');
+ const g=globalThis as {document?:unknown};const had=g.document;
+ const context2d=new Proxy({},{get:(_t,k)=>k==='measureText'?()=>({width:10}):()=>{}, set:()=>true});
+ g.document??={createElement:()=>({width:0,height:0,getContext:()=>context2d})};
+ try{
+  const context=new District(JSON.parse(readFileSync('public/maps/veronese/manifest.json','utf8'))),ref=context.district.streaming!.tiles[0];
+  const flat=new THREE.MeshLambertMaterial(),surfaces={mats:[flat],groundMats:[flat],roof:flat};
+  const spot=(i:number)=>({x:ref.bounds.minX+60+i*20,z:ref.bounds.minZ+60,kind:'person' as const,angle:0});
+  const tile=renderTile(context,{version:1,id:ref.id,provenance:{} as never,buildings:[],roads:[],features:[],landmarks:[],bays:[],plates:[],boards:[],props:[0,1,2].map(spot)} as never,ref,surfaces as never,new TileMaterials());
+  const named=(name:string)=>tile.group.getObjectByName(name)!;
+  const count=(o:THREE.Object3D)=>triangles(o);
+  assert.ok(count(named('distant-people'))>0&&count(named('near-people'))===0&&named('distant-people').visible,'far away: cheap figures only');
+  tile.updatePlates(PEOPLE_RADIUS.show);
+  assert.ok(count(named('near-people'))>3*1000&&!named('distant-people').visible,'near: full figures replace them');
+  tile.updatePlates((PEOPLE_RADIUS.show+PEOPLE_RADIUS.hide)/2);assert.ok(count(named('near-people'))>0,'hysteresis keeps them');
+  tile.updatePlates(PEOPLE_RADIUS.hide+1);
+  assert.ok(count(named('near-people'))===0&&named('distant-people').visible,'leaving: full figures are freed');
+  tile.dispose();
+ }finally{if(had===undefined)delete g.document;}
+});

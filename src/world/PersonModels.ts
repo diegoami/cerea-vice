@@ -96,8 +96,26 @@ export function createPerson(identity:string,seated=false,animated=false){
  if(look.hat==='cap'){part(new THREE.SphereGeometry(.27,12,5,0,Math.PI*2,0,Math.PI/2.4),look.hatColour,0,head+.06,.01);part(new THREE.CylinderGeometry(.16,.16,.025,10,1,false,Math.PI/2,Math.PI),look.hatColour,0,head+.1,-.22);}
  if(look.hat==='beret')part(new THREE.CylinderGeometry(.27,.25,.08,12),look.hatColour,0,head+.2,.02,0,.18);
  // The seated passenger must fit under the cockpit roof, like the figure it replaces.
- if(seated){const top=new THREE.Box3().setFromObject(group).max.y;if(top>SEATED_TOP)body.scale.multiplyScalar(SEATED_TOP/top);}
+ if(seated){const top=new THREE.Box3().setFromObject(group).max.y;if(top>SEATED_TOP)body.scale.y*=SEATED_TOP/top;}
  if(animated){group.userData.limbs={legs,arms} as Limbs;return group;}
+ return mergeByColour(group);
+}
+
+/**
+ * The cheap stand-in for a person far from the taxi: nine boxes in the same
+ * colours, height and build as the full figure, so the swap is a change of
+ * detail, not of who stands there. About 108 triangles in at most six colours.
+ */
+export function createDistantPerson(identity:string){
+ const look=personLook(identity),group=new THREE.Group();group.name='Distant person';
+ const s=look.height,w=look.build*look.height,add=(x:number,y:number,z:number,bw:number,bh:number,bd:number,colour:number)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(bw*w,bh*s,bd*w),material(colour));m.position.set(x*w,y*s,z*w);group.add(m);};
+ const legColour=look.outfit==='trousers'?look.bottom:look.skin;
+ for(const side of [-1,1]){add(side*.11,.42,0,.17,.84,.18,legColour);add(side*.3,1.22,0,.14,.6,.15,look.top);}
+ add(0,1.24,0,.46,.66,.32,look.top);
+ if(look.outfit!=='trousers')add(0,.8,0,.5,look.outfit==='coat'?.42:.34,.4,look.outfit==='skirt'?look.bottom:look.top);
+ add(0,1.8,0,.46,.46,.44,look.skin);
+ if(look.hat!=='none')add(0,2.06,0,.5,.12,.48,look.hatColour);
+ else if(look.hairStyle!=='bald')add(0,2.04,.04,.5,.14,.48,look.hair);
  return mergeByColour(group);
 }
 
