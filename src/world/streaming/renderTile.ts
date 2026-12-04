@@ -7,10 +7,10 @@ import {box,sign,signpost,streetNamePlate,releaseStreetNamePlate,material} from 
 import {createScenery} from '../Scenery';
 import type {Point,Rect,Bounds} from '../schema';
 import type {TileRef,TilePayload} from './schema';
-import {PLATE_RADIUS} from './TileStream';
+import {PLATE_RADIUS,PEOPLE_RADIUS} from './TileStream';
 import {ground,paving,pedestrianFurniture,props as propColours,features as feature} from '../palette';
 import {BAND_SPACING,isPedestrianStreet,planPedestrianStreets} from '../pedestrianStreets';
-import {createPerson} from '../People';
+import {createPerson,createDistantPerson} from '../PersonModels';
 import {roadsideBoards} from '../roadsideBoards';
 export type Surfaces=ReturnType<ReturnType<typeof createScenery>['createFacadeMaterials']>;
 export interface RenderedTile {group:THREE.Group;anchor:Point;bounds:Bounds;setDetail(enabled:boolean):void;updatePlates(distance:number):void;dispose():void}
@@ -75,15 +75,22 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  const present=roadsideBoards(context);
  for(const p of [...payload.boards.flatMap(raw=>{const p=present(raw);return p?[p]:[];}),...present.additional(ref.bounds)]){const q=local(p.position);if(p.mounted)sign(group,q.x,p.height,q.z,p.rows,p.width,p.angle,p.color);else signpost(group,q.x,q.z,p.rows,p.angle,p.color,p.width,p.height);}
  // Pedestrian-street furniture is scenery only: bollards in both presets, planters and people with detail.
+ const figures:{x:number;z:number;angle:number;identity:string}[]=[];
  for(const item of planPedestrianStreets(context,payload.roads,[...payload.plates,...payload.boards].map(s=>s.position))){
   const q=local(item);
   if(item.kind==='bollard'){box(group,q.x,.45,q.z,.22,.9,.22,pedestrianFurniture.bollard);box(group,q.x,.93,q.z,.26,.08,.26,pedestrianFurniture.bollardCap);continue;}
   const piece=new THREE.Group();piece.position.set(q.x,0,q.z);piece.rotation.y=item.angle;detail.add(piece);
   if(item.kind==='planter'){box(piece,0,.35,0,1.4,.7,.7,pedestrianFurniture.planter);box(piece,0,.8,0,1.2,.35,.55,propColours.crown);}
-  else piece.add(createPerson(`pedestrian:${item.road}:${Math.round(item.x)}/${Math.round(item.z)}`));
+  else{piece.removeFromParent();figures.push({...q,angle:item.angle,identity:`pedestrian:${item.road}:${Math.round(item.x)}/${Math.round(item.z)}`});}
  }
  const life=scenery.planLife(ref.bounds,payload.ground==='rural',[...payload.plates,...payload.boards]);
- scenery.dressStreets(detail,[],[...payload.props,...life].map(p=>({...p,...local(p),seed:`${p.x}/${p.z}`})));
+ const props=[...payload.props,...life].map(p=>({...p,...local(p),seed:`${p.x}/${p.z}`}));
+ for(const p of props)if(p.kind==='person')figures.push({x:p.x,z:p.z,angle:p.angle,identity:p.seed});
+ scenery.dressStreets(detail,[],props.filter(p=>p.kind!=='person'));
+ // People: cheap figures by default, swapped for full cartoon figures only on tiles near the taxi (PEOPLE_RADIUS).
+ const distantPeople=new THREE.Group(),nearPeople=new THREE.Group();distantPeople.name='distant-people';nearPeople.name='near-people';detail.add(distantPeople,nearPeople);
+ const placeFigures=(parent:THREE.Group,make:(identity:string)=>THREE.Object3D)=>{for(const f of figures){const figure=make(f.identity);figure.position.set(f.x,0,f.z);figure.rotation.y=f.angle;parent.add(figure);}};
+ placeFigures(distantPeople,createDistantPerson);
  group.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material))o.material=materials.use(o.material);});
  const batch=(parent:THREE.Group,exclude?:THREE.Object3D[])=>{
   parent.updateMatrixWorld(true);const groups=new Map<THREE.Material,THREE.BufferGeometry[]>(),originals:THREE.Mesh[]=[];
@@ -91,8 +98,14 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
   for(const [mat,geometries] of groups){const merged=mergeGeometries(geometries,false);if(!merged)throw new Error('Tile batch mismatch');parent.add(new THREE.Mesh(merged,mat));for(const g of geometries)g.dispose();}
   for(const m of originals){m.removeFromParent();m.geometry.dispose();}
  };
- batch(group,[detail,simple]);batch(detail);batch(simple);
+ batch(group,[detail,simple]);batch(detail,[nearPeople,distantPeople]);batch(distantPeople);batch(simple);
  let disposed=false;const tileMaterials=materials;
+ let nearShown=false;
+ const showNear=(on:boolean)=>{
+  if(on===nearShown||disposed||!figures.length)return;nearShown=on;distantPeople.visible=!on;
+  if(on){placeFigures(nearPeople,identity=>createPerson(identity));nearPeople.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material))o.material=materials.use(o.material);});batch(nearPeople);return;}
+  nearPeople.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});nearPeople.clear();
+ };
  // Plates are built near the car and freed further away (PLATE_RADIUS); they are not batched.
  const plates=new THREE.Group();plates.name='street-plates';group.add(plates);let platesShown=false;
  const showPlates=(on:boolean)=>{
@@ -102,6 +115,6 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
   plates.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});plates.clear();
  };
  return {group,anchor,bounds:ref.bounds,setDetail(enabled){detail.visible=enabled;simple.visible=!enabled;},
-  updatePlates(distance){if(distance<=PLATE_RADIUS.show)showPlates(true);else if(distance>PLATE_RADIUS.hide)showPlates(false);},
-  dispose(){if(disposed)return;showPlates(false);disposed=true;group.removeFromParent();const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();group.traverse(o=>{if(o instanceof THREE.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(!m.userData.shared){materials.add(m);const map=(m as THREE.MeshBasicMaterial).map;if(map)textures.add(map);}}});for(const g of geometries)g.dispose();for(const t of textures)t.dispose();for(const m of materials)m.dispose();group.clear();}};
+  updatePlates(distance){if(distance<=PLATE_RADIUS.show)showPlates(true);else if(distance>PLATE_RADIUS.hide)showPlates(false);if(distance<=PEOPLE_RADIUS.show)showNear(true);else if(distance>PEOPLE_RADIUS.hide)showNear(false);},
+  dispose(){if(disposed)return;showPlates(false);showNear(false);disposed=true;group.removeFromParent();const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();group.traverse(o=>{if(o instanceof THREE.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(!m.userData.shared){materials.add(m);const map=(m as THREE.MeshBasicMaterial).map;if(map)textures.add(map);}}});for(const g of geometries)g.dispose();for(const t of textures)t.dispose();for(const m of materials)m.dispose();group.clear();}};
 }

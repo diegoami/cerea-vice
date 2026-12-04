@@ -5,6 +5,8 @@ export interface TileResource {dispose():void}
 /** Street-name plates are readable only up close, so a tile builds them within `show` metres of the car
  * and frees them beyond `hide`: their textures then depend on what is near, not on the load radius (#51). */
 export const PLATE_RADIUS={show:300,hide:400};
+/** Tiles this close to the taxi (metres to their edge) draw full cartoon people; others draw the cheap stand-ins. */
+export const PEOPLE_RADIUS={show:40,hide:70};
 /** Bounded asynchronous loading; stale completions are disposed rather than installed. */
 export class TileStream<T extends TileResource> {
  readonly resident=new Map<string,T>();
