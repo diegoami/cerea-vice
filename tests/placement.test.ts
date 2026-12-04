@@ -27,6 +27,7 @@ function checkKerbside(context:District,side:1|-1){
   for(const along of [-1,1])for(const out of [-1,1]){
    const corner={x:car.x+ux*along*PARKED.length/2+(-uz*side)*out*PARKED.width/2,z:car.z+uz*along*PARKED.length/2+(ux*side)*out*PARKED.width/2};
    assert.ok(!context.isPaved(corner),'footprint clear of the carriageway');
+   assert.ok(!context.inWaterArea(corner),'footprint clear of water, on every map');
   }
  }
 }
@@ -34,6 +35,7 @@ function checkKerbside(context:District,side:1|-1){
 test('parked cars stand at the kerb, aligned with the road, on the traffic side',()=>{
  checkKerbside(new District(JSON.parse(readFileSync('public/maps/cerea.json','utf8'))),1);
  checkKerbside(load('public/maps/verona/manifest.json'),1);
+ checkKerbside(load('public/maps/lower-verona/manifest.json'),1);
 });
 
 test('in London, where traffic keeps left, parked cars stand at the left kerb',()=>{
@@ -53,6 +55,7 @@ test('people on pedestrian streets stand in small groups, facing each other',()=
  const groups=new Map<number,typeof plan>();
  for(const p of plan.filter(i=>i.kind==='person')){assert.ok(p.group!==undefined,'every person belongs to a group');groups.set(p.group!,[...(groups.get(p.group!)??[]),p]);}
  const sizes=[...groups.values()].map(g=>g.length);
+ // A floor, not a target: veronese plans 69 groups (one slot in three). Thinning the groups further needs a new floor.
  assert.ok(groups.size>50,`${groups.size} groups`);
  assert.ok(sizes.every(n=>n===2||n===3)&&sizes.includes(2)&&sizes.includes(3),'twos and threes');
  for(const members of groups.values()){

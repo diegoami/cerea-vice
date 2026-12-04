@@ -110,10 +110,14 @@ Simple preset (which shows no cars) are unchanged.
 
 Parked cars (#94, phase 4) stand at the kerb: 15 cm outside the carriageway, parallel
 to the road and nose in the direction of travel, on the side traffic keeps to. That
-is the right in Italy and the left in London. Their whole 4.3 × 1.75 m footprint
-must stay clear of every carriageway, square, bay, building and water area, or the
-car is left out. They used to stand back on the verge, where buildings often blocked
-them, so more of them now fit: for example 34 instead of 17 in Verona's centre. Like
+is the right in Italy and the left in London. Each car's 4.3 × 1.75 m footprint is
+probed at 15 points (a 5 × 3 grid with every corner and edge midpoint), and the car
+is left out if any point touches a carriageway, square, bay, building (with 0.3 m
+clearance) or water. They used to stand back on the verge, where buildings often
+blocked them, so more of them now fit: for example 33 instead of 17 in Verona's
+centre. Every roadside prop now keeps out of water on every map. Before, only the
+endless maps checked, which left a few cars, trees, lamps and bystanders standing in
+the Adige. Like
 all props they are scenery, not colliders. They are baked into the tile files, and
 `tools/replan-props.mjs` refreshes them in place. The map signature leaves tiles out,
 so existing saves still load.

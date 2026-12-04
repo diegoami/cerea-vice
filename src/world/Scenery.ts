@@ -98,11 +98,12 @@ function planProps(signs:Sightline[]=[]):PropPlan[]{
   const offset=kind==='car'?roadWidth(road)/2+KERB_GAP+PARKED.width/2:roadWidth(road)/2+radius+1.8;
   const p={x:mid.x+nx*offset,z:mid.z+nz*offset};
   const bounds=district.bounds;if(p.x<bounds.minX+4||p.x>bounds.maxX-4||p.z<bounds.minZ+4||p.z>bounds.maxZ-4)continue;
+  // A car's footprint is probed on a 5 × 3 grid: every corner, the middle of every edge and points between.
   const probes=kind==='car'
-   ?[-PARKED.length/2,0,PARKED.length/2].flatMap(along=>[-PARKED.width/2,0,PARKED.width/2].map(across=>({x:p.x+ux*along+nx*across,z:p.z+uz*along+nz*across})))
+   ?[-1,-.5,0,.5,1].map(f=>f*PARKED.length/2).flatMap(along=>[-PARKED.width/2,0,PARKED.width/2].map(across=>({x:p.x+ux*along+nx*across,z:p.z+uz*along+nz*across})))
    :[-radius,0,radius].flatMap(dx=>[-radius,0,radius].map(dz=>({x:p.x+dx,z:p.z+dz})));
   const clearance=kind==='car'?.3:.5;
-  if(probes.some(q=>isPaved(q)||(lively&&context.inWaterArea(q))||context.buildings.at(q,clearance).some(r=>inRect(q,r,-clearance))||district.parkingZones.some(r=>inRect(q,r,-2))))continue;
+  if(probes.some(q=>isPaved(q)||context.inWaterArea(q)||context.buildings.at(q,clearance).some(r=>inRect(q,r,-clearance))||district.parkingZones.some(r=>inRect(q,r,-2))))continue;
   if(signs.some(sign=>Math.hypot(sign.position.x-p.x,sign.position.z-p.z)<5||(sign.viewpoint&&Math.hypot(projectToSegment(p,sign.position,sign.viewpoint).x-p.x,projectToSegment(p,sign.position,sign.viewpoint).z-p.z)<3)))continue;
   if(result.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<15))continue;
   result.push({...p,kind,angle:Math.atan2(-uz,ux)});
