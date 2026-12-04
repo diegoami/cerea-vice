@@ -32,6 +32,19 @@ test('the seated passenger fits under the cockpit roof',()=>{
  for(const id of ids){const top=new THREE.Box3().setFromObject(createPerson(id,true)).max.y;assert.ok(top<=SEATED_TOP+1e-6&&top>1.2,`${id} seated top ${top.toFixed(2)}`);}
 });
 
+test('capping the seated height keeps the passenger\'s width',()=>{
+ // Only the height is capped. Relative to its build, a capped figure is exactly as wide as an uncapped one;
+ // scaling every axis would make the capped ones up to 7% narrower.
+ const ratios={capped:[] as number[],free:[] as number[]};
+ for(const id of ids){
+  const look=personLook(id),seated=new THREE.Box3().setFromObject(createPerson(id,true));
+  (seated.max.y>SEATED_TOP-1e-6?ratios.capped:ratios.free).push((seated.max.x-seated.min.x)/(look.build*look.height));
+ }
+ assert.ok(ratios.capped.length>5&&ratios.free.length>5,`both kinds present (${ratios.capped.length} capped, ${ratios.free.length} not)`);
+ const all=[...ratios.capped,...ratios.free];
+ assert.ok(Math.max(...all)-Math.min(...all)<.005,`width per build ${Math.min(...all).toFixed(4)}–${Math.max(...all).toFixed(4)}`);
+});
+
 test('the walking passenger swings opposite legs and arms, and stands still at rest',()=>{
  const walker=createPerson('Giulia',false,true),limbs=walker.userData.limbs as Limbs;
  assert.ok(limbs&&limbs.legs.length===2&&limbs.arms.length===2);
@@ -48,7 +61,10 @@ test('a distant stand-in matches the full figure in colours and size at a fracti
  for(const id of ids.slice(0,40)){
   const full=new THREE.Box3().setFromObject(createPerson(id)),far=createDistantPerson(id),box=new THREE.Box3().setFromObject(far);
   assert.ok(Math.abs(box.min.y)<.01&&Math.abs(box.max.y-full.max.y)<.25,`${id}: ${box.max.y.toFixed(2)} vs ${full.max.y.toFixed(2)}`);
-  assert.ok(triangles(far)<=120&&meshes(far).length<=6,`${id}: ${triangles(far)} triangles, ${meshes(far).length} colours`);
+  assert.ok(triangles(far)>=96&&triangles(far)<=120&&meshes(far).length<=4,`${id}: ${triangles(far)} triangles, ${meshes(far).length} colours`);
+  // The arms stand clear of the torso, so the figure still reads as a person with arms.
+  const look0=personLook(id),w=look0.build*look0.height;
+  assert.ok(box.max.x-box.min.x>=.84*w,`${id}: arms stand out (${((box.max.x-box.min.x)/w).toFixed(2)} × build)`);
   const look=personLook(id),colours=new Set(meshes(far).map(m=>(m.material as THREE.MeshLambertMaterial).color.getHex()));
   assert.ok(colours.has(look.skin)&&colours.has(look.top),'same skin and clothes');
  }

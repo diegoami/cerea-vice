@@ -102,15 +102,16 @@ export function createPerson(identity:string,seated=false,animated=false){
 }
 
 /**
- * The cheap stand-in for a person far from the taxi: nine boxes in the same
- * colours, height and build as the full figure, so the swap is a change of
- * detail, not of who stands there. About 108 triangles in at most six colours.
+ * The cheap stand-in for a person far from the taxi: eight to ten boxes in the
+ * same colours, height and build as the full figure, so the swap is a change of
+ * detail, not of who stands there. The arms stand clear of the torso and end in
+ * hands, so they still read as arms. 96 to 120 triangles in at most four colours.
  */
 export function createDistantPerson(identity:string){
  const look=personLook(identity),group=new THREE.Group();group.name='Distant person';
  const s=look.height,w=look.build*look.height,add=(x:number,y:number,z:number,bw:number,bh:number,bd:number,colour:number)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(bw*w,bh*s,bd*w),material(colour));m.position.set(x*w,y*s,z*w);group.add(m);};
  const legColour=look.outfit==='trousers'?look.bottom:look.skin;
- for(const side of [-1,1]){add(side*.11,.42,0,.17,.84,.18,legColour);add(side*.3,1.22,0,.14,.6,.15,look.top);}
+ for(const side of [-1,1]){add(side*.11,.42,0,.17,.84,.18,legColour);add(side*.36,1.24,0,.13,.56,.2,look.top);add(side*.36,.9,0,.12,.12,.12,look.skin);}
  add(0,1.24,0,.46,.66,.32,look.top);
  if(look.outfit!=='trousers')add(0,.8,0,.5,look.outfit==='coat'?.42:.34,.4,look.outfit==='skirt'?look.bottom:look.top);
  add(0,1.8,0,.46,.46,.44,look.skin);

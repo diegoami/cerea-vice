@@ -117,6 +117,13 @@ paths. Controller simulation is not physical-device testing. Report checks that 
 cloud environment cannot run. Budgets are enforced; refine the extent/detail or
 make a measured proposal rather than silently deleting meaningful geography.
 
+When only the roadside props planner (`planProps` in `src/world/Scenery.ts`)
+changes, don't rebuild the map. Run `node --import tsx tools/replan-props.mjs
+public/maps/<id>` for each tiled map; it rewrites only the tiles' `props` and the
+tile sizes in the manifest. Then run `npx tsx tools/build-unified.ts` for the
+veronese composite. The signature leaves tiles out, so saves keep loading.
+`tests/placement.test.ts` fails while any shipped tile is out of date.
+
 For a map already shipped, compare `mapSignature` before/after. Add the previous
 signature with a test only if saves remain compatible; otherwise bump `dataVersion`
 and document the incompatibility. A new map gets its own id/save slot. Never reuse
