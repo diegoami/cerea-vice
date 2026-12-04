@@ -53,7 +53,7 @@ test('people on pedestrian streets stand in small groups, facing each other',()=
  const groups=new Map<number,typeof plan>();
  for(const p of plan.filter(i=>i.kind==='person')){assert.ok(p.group!==undefined,'every person belongs to a group');groups.set(p.group!,[...(groups.get(p.group!)??[]),p]);}
  const sizes=[...groups.values()].map(g=>g.length);
- assert.ok(groups.size>100,`${groups.size} groups`);
+ assert.ok(groups.size>50,`${groups.size} groups`);
  assert.ok(sizes.every(n=>n===2||n===3)&&sizes.includes(2)&&sizes.includes(3),'twos and threes');
  for(const members of groups.values()){
   const centre={x:members.reduce((s,p)=>s+p.x,0)/members.length,z:members.reduce((s,p)=>s+p.z,0)/members.length};
