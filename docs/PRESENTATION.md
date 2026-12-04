@@ -78,8 +78,10 @@ look changes (`src/world/pedestrianStreets.ts`). They are paved in warm stone
 with pale cross-bands every 3 m and no centre dashes, a little below asphalt so a
 crossing car street keeps its surface. Where one meets a car street, a pair of
 dark bollards stands at the kerbs 6 m in, never across the carriageway. Every 18 m
-a terracotta planter sits at one edge, and on streets at least 7 m wide some slots
-have a person standing at the opposite edge. Placement is deterministic per tile,
+a terracotta planter sits at one edge. On streets at least 7 m wide, one slot in
+three has a small group at the opposite edge: two people facing each other, and
+sometimes a third joining from the kerb side. All of them face the middle of their
+group. A group is placed or left out as a whole. Placement is deterministic per tile,
 avoids buildings, bays, car carriageways and street-name plate and board
 sightlines, and plans the whole world in about 35 ms. Paving and bollards show in
 both scenery presets; planters and people only with Detailed scenery. None of it is
@@ -103,8 +105,18 @@ position, so a parked car never changes and tiles do not repeat each other. Ever
 body is 1,076 triangles in 19 parts with seven materials (paint, glass, trim, tyre,
 hub and two lamps), which the tile batcher merges by material as before. Traffic
 uses the four full-size bodies, squeezed to the 3.8 × 1.55 m footprint it collides
-with and merged to one mesh per material. Placement, collisions, traffic behaviour
-and the Simple preset (which shows no cars) are unchanged.
+with and merged to one mesh per material. Collisions, traffic behaviour and the
+Simple preset (which shows no cars) are unchanged.
+
+Parked cars (#94, phase 4) stand at the kerb: 15 cm outside the carriageway, parallel
+to the road and nose in the direction of travel, on the side traffic keeps to. That
+is the right in Italy and the left in London. Their whole 4.3 × 1.75 m footprint
+must stay clear of every carriageway, square, bay, building and water area, or the
+car is left out. They used to stand back on the verge, where buildings often blocked
+them, so more of them now fit: for example 34 instead of 17 in Verona's centre. Like
+all props they are scenery, not colliders. They are baked into the tile files, and
+`tools/replan-props.mjs` refreshes them in place. The map signature leaves tiles out,
+so existing saves still load.
 
 ### People (#94, phase 3)
 
@@ -117,10 +129,12 @@ coat) in one of eight tops and five bottoms, and sometimes a cap, a beret or a b
 It also varies height and build, so the same passenger always looks the same.
 
 Full figures cost about 1,600 triangles, so streamed tiles show them only near the
-taxi. A tile within 40 m of the car (by its nearest edge) builds full figures. Past
-70 m it frees them again and shows cheap nine-box stand-ins in the same colours,
-height and build, about 108 triangles each. Both kinds are merged to one mesh per
-colour per tile. Small legacy maps draw full figures throughout.
+taxi. The choice is made per tile, not per figure. A tile within 40 m of the car (by
+its nearest edge) builds full figures for everyone on it. Past 70 m it frees them
+again and shows cheap stand-ins: eight to ten boxes in the same colours, height and
+build, with arms standing clear of the body and ending in hands, 96 to 120 triangles
+each. Both kinds are merged to one mesh per colour per tile. Small legacy maps draw
+full figures throughout.
 
 The walking passenger keeps hip and shoulder joints and swings opposite arms and legs
 as they walk to or from the taxi, then stands still to sit down. The seated

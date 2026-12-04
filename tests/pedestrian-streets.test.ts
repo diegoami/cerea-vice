@@ -33,8 +33,8 @@ test('furniture and people stand on the paving, clear of buildings, bays and car
   assert.ok(!context.roadGrid.at(item,12).some(r=>!isPedestrianStreet(r)&&gap(item,context.roads.indexOf(r))<roadWidth(r)/2+1),'never on a car street');
   if(item.kind==='person')assert.ok(w>=7);
  }
- const people=plan.filter(i=>i.kind!=='bollard');
- assert.ok(people.every(a=>people.every(b=>a===b||Math.hypot(a.x-b.x,a.z-b.z)>=5)),'spaced out');
+ const people=plan.filter(i=>i.kind!=='bollard'),together=(a:typeof plan[number],b:typeof plan[number])=>a.group!==undefined&&a.group===b.group;
+ assert.ok(people.every(a=>people.every(b=>a===b||together(a,b)||Math.hypot(a.x-b.x,a.z-b.z)>=5)),'spaced out, apart from people standing together');
 });
 
 test('bollards come in kerbside pairs where a car street meets a pedestrian one, never across it',()=>{

@@ -5,14 +5,16 @@ import type {Point,Road} from './schema';
 /**
  * Pedestrian streets (#95) stay drivable exactly as before. This module only
  * decides how they look: stone paving instead of asphalt, a pair of kerbside
- * bollards where one meets a car street, planters along the sides and a few
- * people standing near the edges. Nothing here is a collider, a traffic rule
+ * bollards where one meets a car street, planters along the sides and small
+ * groups of two or three people chatting near the edges. Nothing here is a collider, a traffic rule
  * or a hint toward any destination; it never moves the car or the atlas marker.
  */
 export const isPedestrianStreet=(road:Pick<Road,'roadClass'>)=>road.roadClass==='pedestrian'||road.roadClass==='living_street';
 
 export type PedestrianKind='bollard'|'planter'|'person';
-export interface PedestrianItem extends Point {kind:PedestrianKind;angle:number;road:number}
+export interface PedestrianItem extends Point {kind:PedestrianKind;angle:number;road:number;
+ /** People standing together share a group number; every other item stands alone. */
+ group?:number}
 
 /** Paving cross-bands, metres apart along the street. */
 export const BAND_SPACING=3;
@@ -40,21 +42,31 @@ export function planPedestrianStreets(context:District,roadIndices:readonly numb
   signs.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<SIGN_GAP)||
   (kind!=='bollard'&&result.some(q=>q.kind!=='bollard'&&Math.hypot(q.x-p.x,q.z-p.z)<ITEM_GAP));
  const add=(item:PedestrianItem)=>{if(!blocked(item,item.kind))result.push(item);};
+ // A group stands or is left out as a whole, so nobody is left chatting to no one.
+ const addGroup=(members:PedestrianItem[])=>{if(!members.some(m=>blocked(m,m.kind)))result.push(...members);};
+ let groups=0;
  for(const index of [...roadIndices].sort((a,b)=>a-b)){
   const road=context.roads[index];if(!road||!isPedestrianStreet(road))continue;
   const a=context.nodeById(road.a),b=context.nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z);if(length<1)continue;
   const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length,nx=-uz,nz=ux,w=roadWidth(road),angle=Math.atan2(-uz,ux);
   const at=(t:number,side:number)=>({x:a.x+ux*t+nx*side,z:a.z+uz*t+nz*side});
+  // Two people face each other along the street; a third joins them from the kerb side. All keep to the edge.
+  const chatting=(t:number,side:number,size:number,group:number):PedestrianItem[]=>{
+   const spots=[[-.55,1.15],[.55,1.15],[0,.45]].slice(0,size).map(([along,inset])=>at(t+along,side*(w/2-inset)));
+   const centre={x:spots.reduce((s,p)=>s+p.x,0)/size,z:spots.reduce((s,p)=>s+p.z,0)/size};
+   return spots.map(p=>({...p,kind:'person',angle:Math.atan2(-(centre.x-p.x),-(centre.z-p.z)),road:index,group}));
+  };
   // Bollards mark where a car street gives way to the pedestrian one; they stand at the kerbs, never across it.
   // Set back far enough to clear the crossing carriageway; a short segment gets them at whichever end it can.
   if(length>=ENTRANCE_SETBACK+1)for(const [node,t] of [[road.a,ENTRANCE_SETBACK],[road.b,length-ENTRANCE_SETBACK]] as const){
    if(!(context.adjacency.get(node)??[]).some(r=>!isPedestrianStreet(r)))continue;
    for(const side of [-1,1])add({...at(t,side*(w/2-.35)),kind:'bollard',angle,road:index});
   }
+  // One slot in three gathers a group, so a street holds about as many people as when they stood alone in two of three.
   for(let t=FIRST_SLOT,slot=0;t<=length-6;t+=SLOT_SPACING,slot++){
    const side=(index+slot)%2?1:-1;
    add({...at(t,side*(w/2-.7)),kind:'planter',angle,road:index});
-   if(w>=PERSON_MIN_WIDTH&&t+SLOT_SPACING/2<=length-3&&(index*7+slot)%3!==2)add({...at(t+SLOT_SPACING/2,-side*(w/2-1.3)),kind:'person',angle:angle+((index*37+slot*91)%628)/100,road:index});
+   if(w>=PERSON_MIN_WIDTH&&t+SLOT_SPACING/2<=length-3&&(index*7+slot)%3===0)addGroup(chatting(t+SLOT_SPACING/2,-side,(index*37+slot*91)%5===0?3:2,groups++));
   }
  }
  return result;

@@ -9,6 +9,9 @@ export interface PropPlan extends Point {kind:'tree'|'lamp'|'car'|'person'|'benc
  /** Identity for variants; a tile passes the world position, since its x/z are tile-local. */
  seed?:string;}
 export interface Sightline {position:Point;viewpoint?:Point}
+/** A parked car's footprint, bumpers and lamps included, and its gap from the carriageway edge. */
+export const PARKED={length:4.3,width:1.75};
+export const KERB_GAP=.15;
 export function createScenery(context:District){
 const {district,roads,nodeById,isPaved}=context;
 // Façades vary by 65 m block; a "full" district varies them building by building (#24).
@@ -89,13 +92,20 @@ function planProps(signs:Sightline[]=[]):PropPlan[]{
  for(let i=0;i<roads.length;i+=3){const road=roads[i],a=nodeById(road.a),b=nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z);if(length<14)continue;
   const kind=(['tree','lamp','car','person'] as const)[i%4];
   const radius=kind==='tree'?2.3:kind==='car'?2.3:kind==='lamp'?1:.5;
-  const offset=roadWidth(road)/2+radius+1.8;
-  const p={x:(a.x+b.x)/2-(b.z-a.z)/length*offset,z:(a.z+b.z)/2+(b.x-a.x)/length*offset};
+  const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length,mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
+  // A parked car stands at the kerb on the traffic side, nose in the direction of travel; the rest stand back on the verge.
+  const side=kind==='car'&&district.drivingSide==='left'?-1:1,nx=-uz*side,nz=ux*side;
+  const offset=kind==='car'?roadWidth(road)/2+KERB_GAP+PARKED.width/2:roadWidth(road)/2+radius+1.8;
+  const p={x:mid.x+nx*offset,z:mid.z+nz*offset};
   const bounds=district.bounds;if(p.x<bounds.minX+4||p.x>bounds.maxX-4||p.z<bounds.minZ+4||p.z>bounds.maxZ-4)continue;
-  if([-radius,0,radius].some(dx=>[-radius,0,radius].some(dz=>isPaved({x:p.x+dx,z:p.z+dz})||(lively&&context.inWaterArea({x:p.x+dx,z:p.z+dz}))||context.buildings.at({x:p.x+dx,z:p.z+dz},.5).some(r=>inRect({x:p.x+dx,z:p.z+dz},r,-.5))||district.parkingZones.some(r=>inRect({x:p.x+dx,z:p.z+dz},r,-2)))))continue;
+  const probes=kind==='car'
+   ?[-PARKED.length/2,0,PARKED.length/2].flatMap(along=>[-PARKED.width/2,0,PARKED.width/2].map(across=>({x:p.x+ux*along+nx*across,z:p.z+uz*along+nz*across})))
+   :[-radius,0,radius].flatMap(dx=>[-radius,0,radius].map(dz=>({x:p.x+dx,z:p.z+dz})));
+  const clearance=kind==='car'?.3:.5;
+  if(probes.some(q=>isPaved(q)||(lively&&context.inWaterArea(q))||context.buildings.at(q,clearance).some(r=>inRect(q,r,-clearance))||district.parkingZones.some(r=>inRect(q,r,-2))))continue;
   if(signs.some(sign=>Math.hypot(sign.position.x-p.x,sign.position.z-p.z)<5||(sign.viewpoint&&Math.hypot(projectToSegment(p,sign.position,sign.viewpoint).x-p.x,projectToSegment(p,sign.position,sign.viewpoint).z-p.z)<3)))continue;
   if(result.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<15))continue;
-  result.push({...p,kind,angle:Math.atan2(-(b.z-a.z),b.x-a.x)});
+  result.push({...p,kind,angle:Math.atan2(-uz,ux)});
  }
  return result;
 }

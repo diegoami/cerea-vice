@@ -79,15 +79,16 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  for(const item of planPedestrianStreets(context,payload.roads,[...payload.plates,...payload.boards].map(s=>s.position))){
   const q=local(item);
   if(item.kind==='bollard'){box(group,q.x,.45,q.z,.22,.9,.22,pedestrianFurniture.bollard);box(group,q.x,.93,q.z,.26,.08,.26,pedestrianFurniture.bollardCap);continue;}
+  if(item.kind==='person'){figures.push({...q,angle:item.angle,identity:`pedestrian:${item.road}:${item.x.toFixed(1)}/${item.z.toFixed(1)}`});continue;}
   const piece=new THREE.Group();piece.position.set(q.x,0,q.z);piece.rotation.y=item.angle;detail.add(piece);
-  if(item.kind==='planter'){box(piece,0,.35,0,1.4,.7,.7,pedestrianFurniture.planter);box(piece,0,.8,0,1.2,.35,.55,propColours.crown);}
-  else{piece.removeFromParent();figures.push({...q,angle:item.angle,identity:`pedestrian:${item.road}:${Math.round(item.x)}/${Math.round(item.z)}`});}
+  box(piece,0,.35,0,1.4,.7,.7,pedestrianFurniture.planter);box(piece,0,.8,0,1.2,.35,.55,propColours.crown);
  }
  const life=scenery.planLife(ref.bounds,payload.ground==='rural',[...payload.plates,...payload.boards]);
  const props=[...payload.props,...life].map(p=>({...p,...local(p),seed:`${p.x}/${p.z}`}));
  for(const p of props)if(p.kind==='person')figures.push({x:p.x,z:p.z,angle:p.angle,identity:p.seed});
  scenery.dressStreets(detail,[],props.filter(p=>p.kind!=='person'));
- // People: cheap figures by default, swapped for full cartoon figures only on tiles near the taxi (PEOPLE_RADIUS).
+ // People: cheap figures by default, swapped for full cartoon figures on tiles near the taxi (PEOPLE_RADIUS).
+ // The choice is per tile, by its nearest edge, so every figure on a tile changes together.
  const distantPeople=new THREE.Group(),nearPeople=new THREE.Group();distantPeople.name='distant-people';nearPeople.name='near-people';detail.add(distantPeople,nearPeople);
  const placeFigures=(parent:THREE.Group,make:(identity:string)=>THREE.Object3D)=>{for(const f of figures){const figure=make(f.identity);figure.position.set(f.x,0,f.z);figure.rotation.y=f.angle;parent.add(figure);}};
  placeFigures(distantPeople,createDistantPerson);
