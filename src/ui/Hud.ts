@@ -1,4 +1,5 @@
 import {goalLabel} from "./GoalLabel";
+import {hintLabel,type Bindings,type ControlAction} from "../input/Bindings";
 import { createAtlasView } from "../navigation/AtlasView";
 import { createAtlasNotes } from "../navigation/AtlasNotes";
 import { createAtlas, pinnedGridLabels, roadTiersVisible, type AtlasPage } from "./Atlas";
@@ -665,6 +666,7 @@ class Hud {
     device: string,
     gamepadBlocked = false,
     controllerStatus = "",
+    hints?: {bindings:Bindings;controller:boolean},
   ) {
     const target=mission.finished?undefined:mission.target;
     const stage=document.querySelector<HTMLElement>('#objective-stage')!;
@@ -726,12 +728,14 @@ class Hud {
     this.device.title = gamepadBlocked
       ? "Open the preview in a new browser tab to use a controller."
       : "";
-    const serve=mission.canServe(car,parking.stopped)?`${mission.taxiStage==='pickup'?`Collect ${escapeHtml(mission.passenger)}`:'Complete fare'} · `:'';
-    const fares=mission.freeDriving&&!mission.finished?`${mission.fareBoard.length?'Show fare list':'Request fares'} · `:'';
+    // A small, dimmed cap before each command, from the current bindings and the last-used device (#150).
+    const cap=(action:ControlAction)=>{const label=hints&&hintLabel(hints.bindings,action,hints.controller);return label?`<kbd class="key-hint${hints!.controller?' pad':''}">${escapeHtml(label)}</kbd>`:'';};
+    const serve=mission.canServe(car,parking.stopped)?`${cap('interact')}${mission.taxiStage==='pickup'?`Collect ${escapeHtml(mission.passenger)}`:'Complete fare'} · `:'';
+    const fares=mission.freeDriving&&!mission.finished?`${cap('requestFares')}${mission.fareBoard.length?'Show fare list':'Request fares'} · `:'';
     this.prompt.innerHTML = mission.boarding>0
       ? `${escapeHtml(mission.passenger)} is getting in · stay stopped`
       : parking.stopped
-      ? `${serve}${fares}Ask for information · Atlas · ${car.gear === "D" ? "Select reverse" : "Select forward"} <span>· ${parking.zone ?? (parking.legal ? "stopping allowed" : "unsafe stopping place")}</span>`
+      ? `${serve}${fares}${cap('information')}Ask for information · ${cap('atlas')}Atlas · ${cap('shiftGear')}${car.gear === "D" ? "Select reverse" : "Select forward"} <span>· ${parking.zone ?? (parking.legal ? "stopping allowed" : "unsafe stopping place")}</span>`
       : "";
     this.prompt.hidden=!parking.stopped&&mission.boarding===0;
   }
