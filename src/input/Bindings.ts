@@ -15,7 +15,7 @@ export const keyName=(code:string)=>code.replace(/^Key/,'').replace(/^Digit/,'')
 /** Compact button glyphs for the stopped prompt's hints; the D-pad shows as D and an arrow. */
 export const shortButtonNames=['A','B','X','Y','LB','RB','LT','RT','View','Start','L3','R3','D↑','D↓','D←','D→'];
 /** The hint shown before a command: the first bound key, or the bound button's glyph. Undefined when nothing is bound. */
-export function hintLabel(bindings:Bindings,action:ControlAction,controller:boolean){
+export function commandHint(bindings:Bindings,action:ControlAction,controller:boolean){
  const b=bindings[action];
  if(controller)return b.button===null?undefined:shortButtonNames[b.button];
  return b.keys[0]===undefined?undefined:keyName(b.keys[0]);

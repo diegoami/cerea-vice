@@ -58,7 +58,8 @@ const clippedText=page=>page.evaluate(()=>{
 const mappingText=/\b[ABXY] \/ (Cross|Circle|Square|Triangle|Enter)\b|\b(LB|RB|RT|LT|R3|L3)\b|D-pad|(Left|Right) stick|\bEsc(ape)? \/|\/ START|ENTER TO|\bpress [A-Z0-9]\b(?! key)/i;
 async function assertNoMappingText(page,where){
   for(const selector of ['#overlay','#prompt','#hint','#objective-title','.dashboard']){
-    const text=await page.locator(selector).first().evaluate(element=>{if(element.offsetParent===null&&getComputedStyle(element).position!=='fixed')return '';const copy=element.cloneNode(true);copy.querySelectorAll('.opening-instructions,.world-choice,.key-hint').forEach(node=>node.remove());return copy.textContent;});
+    // Only the stopped prompt may carry .key-hint caps; on any other screen a cap still fails.
+    const text=await page.locator(selector).first().evaluate((element,exempt)=>{if(element.offsetParent===null&&getComputedStyle(element).position!=='fixed')return '';const copy=element.cloneNode(true);copy.querySelectorAll(exempt).forEach(node=>node.remove());return copy.textContent;},selector==='#prompt'?'.opening-instructions,.world-choice,.key-hint':'.opening-instructions,.world-choice');
     assert.doesNotMatch(text,mappingText,`${where}: ${selector} names no bindings`);
   }
 }
@@ -198,6 +199,18 @@ test('fare choices, remapping and saved passenger/atlas state survive a complete
   assert.equal(await page.locator('#prompt .key-hint.pad').count(),4);
   await page.keyboard.press('c');await frames(page);
   assert.deepEqual(await hints(),['H','F','T','G'],'a key press switches back');
+  // The longest stopped prompt (passenger, fare list, five caps, unsafe place) stays on one line at 1280 × 720.
+  // The longest shipped passenger name has 16 characters; 20 leaves some margin.
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,720));
+  await page.waitForFunction(()=>innerWidth===1280&&innerHeight===720);
+  const lines=await page.locator('#prompt').evaluate(prompt=>{
+   const cap=prompt.querySelector('.key-hint').outerHTML,copy=prompt.cloneNode(false);copy.removeAttribute('id');copy.hidden=false;
+   copy.innerHTML=`${cap}Collect Benedetta Castellani · ${cap}Show fare list · ${cap}Ask for information · ${cap}Atlas · ${cap}Select reverse <span>· unsafe stopping place</span>`;
+   prompt.after(copy);const height=copy.getBoundingClientRect().height;copy.innerHTML=cap+'Atlas';const line=copy.getBoundingClientRect().height;copy.remove();return height/line;
+  });
+  assert.ok(lines<1.5,`the longest stopped prompt takes ${lines.toFixed(2)} lines at 1280 × 720`);
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
+  await page.waitForFunction(()=>innerWidth===1440&&innerHeight===900);
   await requestFares(page,'h');const offerClock=await page.locator('#timer').innerText();
   await assertNoMappingText(page,'fare list');
   const original=await listed(page);await page.waitForTimeout(900);assert.equal(await page.locator('#timer').innerText(),offerClock);
