@@ -12,6 +12,14 @@ export const defaultBindings:Bindings={
 export const actionLabels:Record<ControlAction,string>={steerLeft:'Steer left',steerRight:'Steer right',throttle:'Accelerate',brake:'Brake',handbrake:'Handbrake',shiftGear:'Forward / reverse',interact:'Passenger service',atlas:'Open atlas',information:'Information',requestFares:'Request fares',reminder:'Mission reminder',resetLook:'Look forward',glanceLeft:'Glance left',glanceRight:'Glance right',radioNext:'Radio: next track'};
 export const buttonNames=['A / Cross','B / Circle','X / Square','Y / Triangle','LB','RB','LT','RT','View / Select','Start','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right'];
 export const keyName=(code:string)=>code.replace(/^Key/,'').replace(/^Digit/,'').replace('Arrow','');
+/** Compact button glyphs for the stopped prompt's hints; the D-pad shows as D and an arrow. */
+export const shortButtonNames=['A','B','X','Y','LB','RB','LT','RT','View','Start','L3','R3','D↑','D↓','D←','D→'];
+/** The hint shown before a command: the first bound key, or the bound button's glyph. Undefined when nothing is bound. */
+export function hintLabel(bindings:Bindings,action:ControlAction,controller:boolean){
+ const b=bindings[action];
+ if(controller)return b.button===null?undefined:shortButtonNames[b.button];
+ return b.keys[0]===undefined?undefined:keyName(b.keys[0]);
+}
 export function bindingLabel(bindings:Bindings,action:ControlAction,controller=false){const b=bindings[action];return controller&&b.button!==null?buttonNames[b.button]:b.keys.map(keyName).join(' / ');}
 export function bindingConflict(bindings:Bindings,action:ControlAction,key:string|number){
  return controlActions.find(other=>other!==action&&(typeof key==='string'?bindings[other].keys.includes(key):bindings[other].button===key));

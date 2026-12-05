@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Input } from "../src/input/Input";
+import { buttonNames, defaultBindings, hintLabel, shortButtonNames } from "../src/input/Bindings";
 
 test("a preview that blocks gamepad access still accepts keyboard input", () => {
   const target = new EventTarget();
@@ -286,4 +287,51 @@ test('quick menu and atlas arrow taps survive between render frames without stee
   assert.equal(input.poll()[axis],0,'A tap is consumed once');
  }
  }
+});
+
+test('command hints follow the last-used device, not a merely connected controller (#150)',()=>{
+  const target=new EventTarget();
+  Object.defineProperty(globalThis,'window',{value:target,configurable:true});
+  const buttons=Array.from({length:17},()=>({value:0,pressed:false,touched:false}));
+  const pad={connected:true,mapping:'standard',axes:[0,0,0,0],buttons};
+  let connected=true,blocked=false;
+  Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>{if(blocked)throw new DOMException('blocked','SecurityError');return [connected?pad:null];}},configurable:true});
+  const event=(type:string,init:Record<string,unknown>={})=>{const e=new Event(type);for(const [k,v] of Object.entries(init))Object.defineProperty(e,k,{value:v});target.dispatchEvent(e);};
+  const input=new Input();
+  input.poll();
+  assert.equal(input.device,'Controller');
+  assert.equal(input.hintDevice,'keyboard','a connected but unused pad leaves keyboard caps');
+  buttons[3].value=1;input.poll();
+  assert.equal(input.hintDevice,'controller','a button press switches within the frame');
+  event('keydown',{code:'KeyF',repeat:false});
+  assert.equal(input.hintDevice,'keyboard','a key press switches back');
+  input.poll();
+  assert.equal(input.hintDevice,'keyboard','a button still held from before does not switch again');
+  buttons[3].value=0;buttons[7].value=1;input.poll();
+  assert.equal(input.hintDevice,'controller','a newly pressed trigger does');
+  event('mousemove',{movementX:0,movementY:0});
+  assert.equal(input.hintDevice,'controller','a mouse event without movement does not');
+  event('mousemove',{movementX:3,movementY:0});
+  assert.equal(input.hintDevice,'keyboard','moving the mouse does');
+  buttons[7].value=0;input.poll();
+  pad.axes[2]=.3;input.poll();
+  assert.equal(input.hintDevice,'keyboard','a resting or slightly drifting stick does not');
+  pad.axes[2]=.9;input.poll();
+  assert.equal(input.hintDevice,'controller','a stick pushed well past rest does');
+  connected=false;input.poll();
+  assert.equal(input.hintDevice,'keyboard','a disconnected controller shows keyboard caps');
+  connected=true;input.poll();assert.equal(input.hintDevice,'controller');
+  blocked=true;input.poll();
+  assert.equal(input.hintDevice,'keyboard','a blocked gamepad always shows keyboard caps');
+});
+
+test('command hints read the current, possibly rebound, mapping (#150)',()=>{
+  const bindings=structuredClone(defaultBindings);
+  assert.deepEqual((['interact','requestFares','information','atlas','shiftGear'] as const).map(a=>hintLabel(bindings,a,false)),['Enter','O','F','T','R']);
+  assert.deepEqual((['interact','requestFares','information','atlas','shiftGear'] as const).map(a=>hintLabel(bindings,a,true)),['A','D↓','View','Y','B']);
+  bindings.requestFares={keys:['KeyH'],button:14};
+  assert.equal(hintLabel(bindings,'requestFares',false),'H');
+  assert.equal(hintLabel(bindings,'requestFares',true),'D←');
+  assert.equal(hintLabel(bindings,'steerLeft',true),undefined,'an action without a button shows no glyph');
+  assert.equal(shortButtonNames.length,buttonNames.length);
 });

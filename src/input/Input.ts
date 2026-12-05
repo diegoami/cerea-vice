@@ -96,6 +96,9 @@ export class Input {
   private previousClearMarker = false;
   private queuedClearMarker = false;
   device = "Keyboard";
+  /** Where the latest deliberate input came from. A connected pad alone does not switch it (#150). */
+  lastSource:'keyboard'|'controller'='keyboard';
+  private padActive:boolean[]=[];
   gamepadBlocked = false;
   controllerDisconnected = false;
   controllerStatus = "Connect a controller and press any button. Keyboard works immediately.";
@@ -104,6 +107,10 @@ export class Input {
   constructor(readonly bindings:Bindings=readBindings()) {
     window.addEventListener("keydown", event=>this.heldKeys.add(event.code),{capture:true});
     window.addEventListener("keyup", event=>this.heldKeys.delete(event.code),{capture:true});
+    const fromKeyboard=()=>{this.lastSource='keyboard';};
+    window.addEventListener("keydown", (event)=>{if(!event.repeat)fromKeyboard();});
+    window.addEventListener("mousedown", fromKeyboard);
+    window.addEventListener("wheel", fromKeyboard);
     window.addEventListener("keydown", (event) => {
       if (blockedKeys.has(event.code) || (this.context==='driving' && Object.values(this.bindings).some(b=>b.keys.includes(event.code)))) event.preventDefault();
       // A map reload (or blur) may lose the original keydown. A carried-over
@@ -143,6 +150,7 @@ export class Input {
       this.keys.add(event.code);
     });
     window.addEventListener("mousemove", (event) => {
+      if(event.movementX||event.movementY)fromKeyboard();
       if(this.mouseCaptured) {this.mouseX+=event.movementX;this.mouseY+=event.movementY;}
     });
     window.addEventListener("keyup", (event) => this.keys.delete(event.code));
@@ -167,6 +175,9 @@ export class Input {
       this.setMouseCaptured(false);
     });
   }
+
+  /** Which glyphs command hints use: keyboard caps unless the latest input came from an available controller. */
+  get hintDevice():'keyboard'|'controller'{return this.currentPad&&!this.gamepadBlocked&&this.lastSource==='controller'?'controller':'keyboard';}
 
   setMouseCaptured(captured: boolean) {
     this.mouseCaptured=captured;
@@ -203,6 +214,11 @@ export class Input {
           : "Connect a controller and press any button. Keyboard works immediately.";
     const button = (index: number) => pad?.buttons[index]?.value ?? 0;
     this.device = pad ? "Controller" : "Keyboard";
+    // A button press or a stick pushed well past its rest switches the hints to the controller;
+    // only the moment each becomes active counts, so a held pedal never fights a key press.
+    const padActive=pad?[...pad.buttons.map(b=>b.value>.5),...pad.axes.map(a=>Math.abs(a)>.5)]:[];
+    if(padActive.some((active,i)=>active&&!this.padActive[i]))this.lastSource='controller';
+    this.padActive=padActive;
     const controllerConfirm=button(0)>.5;
     this.settingsInput={
       move:Number(button(13)>.5)-Number(button(12)>.5)||deadzone(pad?.axes[1]??0),

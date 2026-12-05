@@ -54,11 +54,11 @@ const clippedText=page=>page.evaluate(()=>{
   }
   return bad;
 });
-/** Gameplay screens omit bindings; opening rules and world-choice guidance are deliberate exceptions. */
+/** Gameplay screens omit bindings; opening rules, world-choice guidance and the stopped prompt's small key caps (#150) are deliberate exceptions. */
 const mappingText=/\b[ABXY] \/ (Cross|Circle|Square|Triangle|Enter)\b|\b(LB|RB|RT|LT|R3|L3)\b|D-pad|(Left|Right) stick|\bEsc(ape)? \/|\/ START|ENTER TO|\bpress [A-Z0-9]\b(?! key)/i;
 async function assertNoMappingText(page,where){
   for(const selector of ['#overlay','#prompt','#hint','#objective-title','.dashboard']){
-    const text=await page.locator(selector).first().evaluate(element=>{if(element.offsetParent===null&&getComputedStyle(element).position!=='fixed')return '';const copy=element.cloneNode(true);copy.querySelectorAll('.opening-instructions,.world-choice').forEach(node=>node.remove());return copy.textContent;});
+    const text=await page.locator(selector).first().evaluate(element=>{if(element.offsetParent===null&&getComputedStyle(element).position!=='fixed')return '';const copy=element.cloneNode(true);copy.querySelectorAll('.opening-instructions,.world-choice,.key-hint').forEach(node=>node.remove());return copy.textContent;});
     assert.doesNotMatch(text,mappingText,`${where}: ${selector} names no bindings`);
   }
 }
@@ -190,6 +190,14 @@ test('fare choices, remapping and saved passenger/atlas state survive a complete
   await page.getByRole('button',{name:'Begin game'}).click();
   await settled(page);await page.keyboard.press('o');await frames(page);assert.equal(await page.locator('.fare-board').isVisible(),false,'The replaced default key does nothing');
   assert.match(await page.locator('#prompt').innerText(),/Request fares/);await assertNoMappingText(page,'stopped driving prompt');
+  // Hints follow the last-used device and the remapped bindings (#150); R3 only re-centres the view.
+  const hints=()=>page.locator('#prompt .key-hint').allInnerTexts();
+  assert.deepEqual(await hints(),['H','F','T','G'],'keyboard caps from the remapped keys');
+  await padButton(11,1);await padButton(11,0);
+  assert.deepEqual(await hints(),['D↓','View','Y','L3'],'a controller press switches to button glyphs');
+  assert.equal(await page.locator('#prompt .key-hint.pad').count(),4);
+  await page.keyboard.press('c');await frames(page);
+  assert.deepEqual(await hints(),['H','F','T','G'],'a key press switches back');
   await requestFares(page,'h');const offerClock=await page.locator('#timer').innerText();
   await assertNoMappingText(page,'fare list');
   const original=await listed(page);await page.waitForTimeout(900);assert.equal(await page.locator('#timer').innerText(),offerClock);

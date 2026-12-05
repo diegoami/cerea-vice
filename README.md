@@ -177,9 +177,12 @@ binding, press a new key/button, and resolve any reported conflict. Escape
 cancels capture; Start cancels controller capture. Restore defaults is always
 available with the fixed menu controls. Sticks retain steering/look axes. The
 atlas, fare list and menus keep fixed controls, listed under the remappable
-bindings. Change controls is the one place that names keys and buttons: the
-briefing, driving prompts, fare list, pause screen and atlas describe actions
-only (#93). Settings persist independently of shift saves.
+bindings. Change controls is the one place that lists every key and button: the
+briefing, fare list, pause screen and atlas describe actions only (#93). The one
+exception is the stopped prompt, which puts a small, dimmed cap before each
+command (#150): the bound key, or the bound button once a controller was the
+last thing used. It follows remapping at once and shows keys whenever the
+controller is unavailable. Settings persist independently of shift saves.
 
 ## Controls
 

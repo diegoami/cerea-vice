@@ -619,6 +619,7 @@ class Game {
       this.input.device,
       this.input.gamepadBlocked,
       this.input.controllerStatus,
+      {bindings:this.input.bindings,controller:this.input.hintDevice==='controller'},
     );
     const running=this.screen==='running'&&!this.sleeping,held=!running||this.waitForDrivingRelease||this.mission.boarding>0;
     const pedals=held?{throttle:0,brake:0,handbrake:false}:actions;

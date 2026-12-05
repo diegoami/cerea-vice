@@ -233,6 +233,24 @@ button:focus-visible {
 .interaction span {
   color: #d2d3c5;
 }
+/* Command hints: a small dimmed key cap, or a rounded button glyph for a controller (#150). */
+.interaction .key-hint {
+  display: inline-block;
+  min-width: 1.1em;
+  margin-right: .3em;
+  padding: 0 .25em;
+  border: 1px solid #8f9a8a;
+  border-radius: 3px;
+  font: inherit;
+  font-size: .75em;
+  line-height: 1.25;
+  text-align: center;
+  vertical-align: .1em;
+  color: #c9cdbd;
+  opacity: .8;
+  text-shadow: none;
+}
+.interaction .key-hint.pad { border-radius: .7em; }
 .dashboard {
   position: absolute;
   height: 150px;
@@ -900,7 +918,10 @@ h1 { letter-spacing:0; line-height:1.05; }
 #taxi-status { font:22px/1.2 Vice,monospace; margin-top:8px; color:#edc58d; }
 .navigation-message { width:min(580px,48vw); border:2px solid #819582; box-shadow:4px 4px 0 #0a171e; }
 .navigation-message p { font-size:24px; line-height:1.15; }
-.interaction { max-width:calc(100vw - 32px); white-space:normal; text-align:center; background:#14232be8; font-size:22px; }
+/* max-content: centred at left 50%, the box would otherwise shrink to half the window and wrap early. */
+.interaction { width:max-content; max-width:calc(100vw - 32px); white-space:normal; text-align:center; background:#14232be8; font-size:22px; }
+/* Narrow touch-sized windows already need two lines; caps would only add a third (#150). */
+@media (max-width: 600px) { .interaction .key-hint { display:none; } }
 .interaction span { display:none; }
 .dashboard { height:76px; }
 .interaction { bottom:86px; }
