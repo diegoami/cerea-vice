@@ -1,5 +1,5 @@
 import {goalLabel} from "./GoalLabel";
-import {hintLabel,type Bindings,type ControlAction} from "../input/Bindings";
+import {commandHint,type Bindings,type ControlAction} from "../input/Bindings";
 import { createAtlasView } from "../navigation/AtlasView";
 import { createAtlasNotes } from "../navigation/AtlasNotes";
 import { createAtlas, pinnedGridLabels, roadTiersVisible, type AtlasPage } from "./Atlas";
@@ -729,7 +729,7 @@ class Hud {
       ? "Open the preview in a new browser tab to use a controller."
       : "";
     // A small, dimmed cap before each command, from the current bindings and the last-used device (#150).
-    const cap=(action:ControlAction)=>{const label=hints&&hintLabel(hints.bindings,action,hints.controller);return label?`<kbd class="key-hint${hints!.controller?' pad':''}">${escapeHtml(label)}</kbd>`:'';};
+    const cap=(action:ControlAction)=>{const label=hints&&commandHint(hints.bindings,action,hints.controller);return label?`<kbd class="key-hint${hints!.controller?' pad':''}">${escapeHtml(label)}</kbd>`:'';};
     const serve=mission.canServe(car,parking.stopped)?`${cap('interact')}${mission.taxiStage==='pickup'?`Collect ${escapeHtml(mission.passenger)}`:'Complete fare'} · `:'';
     const fares=mission.freeDriving&&!mission.finished?`${cap('requestFares')}${mission.fareBoard.length?'Show fare list':'Request fares'} · `:'';
     this.prompt.innerHTML = mission.boarding>0

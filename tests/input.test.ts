@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Input } from "../src/input/Input";
-import { buttonNames, defaultBindings, hintLabel, shortButtonNames } from "../src/input/Bindings";
+import { buttonNames, commandHint, defaultBindings, shortButtonNames } from "../src/input/Bindings";
 
 test("a preview that blocks gamepad access still accepts keyboard input", () => {
   const target = new EventTarget();
@@ -327,11 +327,11 @@ test('command hints follow the last-used device, not a merely connected controll
 
 test('command hints read the current, possibly rebound, mapping (#150)',()=>{
   const bindings=structuredClone(defaultBindings);
-  assert.deepEqual((['interact','requestFares','information','atlas','shiftGear'] as const).map(a=>hintLabel(bindings,a,false)),['Enter','O','F','T','R']);
-  assert.deepEqual((['interact','requestFares','information','atlas','shiftGear'] as const).map(a=>hintLabel(bindings,a,true)),['A','D↓','View','Y','B']);
+  assert.deepEqual((['interact','requestFares','information','atlas','shiftGear'] as const).map(a=>commandHint(bindings,a,false)),['Enter','O','F','T','R']);
+  assert.deepEqual((['interact','requestFares','information','atlas','shiftGear'] as const).map(a=>commandHint(bindings,a,true)),['A','D↓','View','Y','B']);
   bindings.requestFares={keys:['KeyH'],button:14};
-  assert.equal(hintLabel(bindings,'requestFares',false),'H');
-  assert.equal(hintLabel(bindings,'requestFares',true),'D←');
-  assert.equal(hintLabel(bindings,'steerLeft',true),undefined,'an action without a button shows no glyph');
+  assert.equal(commandHint(bindings,'requestFares',false),'H');
+  assert.equal(commandHint(bindings,'requestFares',true),'D←');
+  assert.equal(commandHint(bindings,'steerLeft',true),undefined,'an action without a button shows no glyph');
   assert.equal(shortButtonNames.length,buttonNames.length);
 });
