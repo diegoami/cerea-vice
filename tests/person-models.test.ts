@@ -83,12 +83,12 @@ test('a tile draws cheap people until the taxi is near, then full figures, and b
   const spot=(i:number)=>({x:ref.bounds.minX+60+i*20,z:ref.bounds.minZ+60,kind:'person' as const,angle:0});
   const tile=renderTile(context,{version:1,id:ref.id,provenance:{} as never,buildings:[],roads:[],features:[],landmarks:[],bays:[],plates:[],boards:[],props:[0,1,2].map(spot)} as never,ref,surfaces as never,new TileMaterials());
   const named=(name:string)=>tile.group.getObjectByName(name)!;
-  const count=(o:THREE.Object3D)=>triangles(o);
+  const count=(o:THREE.Object3D)=>triangles(o),far={x:1e6,z:1e6};
   assert.ok(count(named('distant-people'))>0&&count(named('near-people'))===0&&named('distant-people').visible,'far away: cheap figures only');
-  tile.updatePlates(PEOPLE_RADIUS.show);
+  tile.updatePlates(PEOPLE_RADIUS.show,far);
   assert.ok(count(named('near-people'))>3*1000&&!named('distant-people').visible,'near: full figures replace them');
-  tile.updatePlates((PEOPLE_RADIUS.show+PEOPLE_RADIUS.hide)/2);assert.ok(count(named('near-people'))>0,'hysteresis keeps them');
-  tile.updatePlates(PEOPLE_RADIUS.hide+1);
+  tile.updatePlates((PEOPLE_RADIUS.show+PEOPLE_RADIUS.hide)/2,far);assert.ok(count(named('near-people'))>0,'hysteresis keeps them');
+  tile.updatePlates(PEOPLE_RADIUS.hide+1,far);
   assert.ok(count(named('near-people'))===0&&named('distant-people').visible,'leaving: full figures are freed');
   tile.dispose();
  }finally{if(had===undefined)delete g.document;}

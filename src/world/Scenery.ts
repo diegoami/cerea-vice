@@ -1,5 +1,5 @@
 import {createPerson} from './People';
-import {buildCar,carVariant} from './CarModels';
+import {createParkedCars} from './ParkedCars';
 import * as THREE from 'three';
 import { roadWidth, inRect, pointInPolygon, projectToSegment, type Point } from "./district";
 import { box, material } from './builders';
@@ -12,6 +12,20 @@ export interface Sightline {position:Point;viewpoint?:Point}
 /** A parked car's footprint, bumpers and lamps included, and its gap from the carriageway edge. */
 export const PARKED={length:4.3,width:1.75};
 export const KERB_GAP=.15;
+/**
+ * Kerbside parking (#153): which streets have it, how full they are and how the places are spaced.
+ * `pitch` is a place's length (car plus gap); cars on neighbouring segments keep `carGap` between centres,
+ * and `otherGap` from trees, lamps and bystanders. Junctions and dead ends keep `junctionGap` clear.
+ */
+export const KERB_CARS={classes:['residential','tertiary','unclassified','living_street'],shares:[0,.35,.6,.85],pitch:6.2,carGap:5.4,otherGap:3,junctionGap:9,throughGap:.4};
+/** Points bucketed into 32 m cells, for "anything within r of p" while a plan grows (r up to 32 m). */
+function buckets(){
+ const cells=new Map<string,PropPlan[]>(),key=(x:number,z:number)=>`${Math.floor(x/32)},${Math.floor(z/32)}`;
+ return {add(p:PropPlan){const k=key(p.x,p.z);const list=cells.get(k);if(list)list.push(p);else cells.set(k,[p]);},
+  near(p:Point,r:number){const cx=Math.floor(p.x/32),cz=Math.floor(p.z/32);for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++)for(const q of cells.get(`${x},${z}`)??[])if(Math.hypot(q.x-p.x,q.z-p.z)<r)return true;return false;}};
+}
+/** A small deterministic string hash (FNV-1a), so the same street is always as full. */
+function hash(text:string){let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
 export function createScenery(context:District){
 const {district,roads,nodeById,isPaved}=context;
 // Façades vary by 65 m block; a "full" district varies them building by building (#24).
@@ -86,29 +100,62 @@ function decorateBuildings(parent:THREE.Group,buildings=district.buildings,surfa
     }
   }
 }
+/** Whether a footprint probe touches anything a prop must keep off: paving, water, a building (with clearance) or a bay. */
+function blocked(probes:Point[],clearance:number){
+ return probes.some(q=>isPaved(q)||context.inWaterArea(q)||context.buildings.at(q,clearance).some(r=>inRect(q,r,-clearance))||district.parkingZones.some(r=>inRect(q,r,-2)));
+}
+function nearSign(p:Point,signs:Sightline[]){
+ return signs.some(sign=>Math.hypot(sign.position.x-p.x,sign.position.z-p.z)<5||(sign.viewpoint&&Math.hypot(projectToSegment(p,sign.position,sign.viewpoint).x-p.x,projectToSegment(p,sign.position,sign.viewpoint).z-p.z)<3));
+}
 function planProps(signs:Sightline[]=[]):PropPlan[]{
  const result:PropPlan[]=[];
  if(district.preset==='sketch')return result; // A sketch has no trees, lamps, parked cars or bystanders.
  for(let i=0;i<roads.length;i+=3){const road=roads[i],a=nodeById(road.a),b=nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z);if(length<14)continue;
-  const kind=(['tree','lamp','car','person'] as const)[i%4];
-  const radius=kind==='tree'?2.3:kind==='car'?2.3:kind==='lamp'?1:.5;
+  // The 'car' slot stays empty: parked cars have their own kerbside pass below, so a car can never take
+  // a bystander's place, and trees, lamps and bystanders stand where they did before kerbside parking (#153).
+  const kind=(['tree','lamp','car','person'] as const)[i%4];if(kind==='car')continue;
+  const radius=kind==='tree'?2.3:kind==='lamp'?1:.5;
   const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length,mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
-  // A parked car stands at the kerb on the traffic side, nose in the direction of travel; the rest stand back on the verge.
-  const side=kind==='car'&&district.drivingSide==='left'?-1:1,nx=-uz*side,nz=ux*side;
-  const offset=kind==='car'?roadWidth(road)/2+KERB_GAP+PARKED.width/2:roadWidth(road)/2+radius+1.8;
-  const p={x:mid.x+nx*offset,z:mid.z+nz*offset};
+  // Trees, lamps and bystanders stand back on the verge, to the right of the road's drawing direction.
+  const offset=roadWidth(road)/2+radius+1.8,p={x:mid.x-uz*offset,z:mid.z+ux*offset};
   const bounds=district.bounds;if(p.x<bounds.minX+4||p.x>bounds.maxX-4||p.z<bounds.minZ+4||p.z>bounds.maxZ-4)continue;
-  // A car's footprint is probed on a 5 × 3 grid: every corner, the middle of every edge and points between.
-  const probes=kind==='car'
-   ?[-1,-.5,0,.5,1].map(f=>f*PARKED.length/2).flatMap(along=>[-PARKED.width/2,0,PARKED.width/2].map(across=>({x:p.x+ux*along+nx*across,z:p.z+uz*along+nz*across})))
-   :[-radius,0,radius].flatMap(dx=>[-radius,0,radius].map(dz=>({x:p.x+dx,z:p.z+dz})));
-  const clearance=kind==='car'?.3:.5;
-  if(probes.some(q=>isPaved(q)||context.inWaterArea(q)||context.buildings.at(q,clearance).some(r=>inRect(q,r,-clearance))||district.parkingZones.some(r=>inRect(q,r,-2))))continue;
-  if(signs.some(sign=>Math.hypot(sign.position.x-p.x,sign.position.z-p.z)<5||(sign.viewpoint&&Math.hypot(projectToSegment(p,sign.position,sign.viewpoint).x-p.x,projectToSegment(p,sign.position,sign.viewpoint).z-p.z)<3)))continue;
+  const probes=[-radius,0,radius].flatMap(dx=>[-radius,0,radius].map(dz=>({x:p.x+dx,z:p.z+dz})));
+  if(blocked(probes,.5)||nearSign(p,signs))continue;
   if(result.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<15))continue;
   result.push({...p,kind,angle:Math.atan2(-uz,ux)});
  }
- return result;
+ return [...result,...planKerbCars(result,signs)];
+}
+/**
+ * Rows of parked cars along the kerb of ordinary streets (#153). Each street name gets a fixed share of
+ * occupied places, so some streets are full, some half full and some empty, the same on every load.
+ * Places start clear of junctions and dead ends; a car is kept only if its whole sampled footprint is
+ * clear (the 5 × 3 probe grid of planProps) and it keeps its distance from the other props, which stay.
+ */
+function planKerbCars(others:PropPlan[],signs:Sightline[]):PropPlan[]{
+ const cars:PropPlan[]=[],degree=new Map<string,number>();
+ for(const r of roads){degree.set(r.a,(degree.get(r.a)??0)+1);degree.set(r.b,(degree.get(r.b)??0)+1);}
+ const end=(id:string)=>degree.get(id)===2?KERB_CARS.throughGap:KERB_CARS.junctionGap;
+ const nearOther=buckets(),nearCar=buckets();for(const o of others)nearOther.add(o);
+ roads.forEach((road,index)=>{
+  if(!KERB_CARS.classes.includes(road.roadClass??'')||road.bridge)return;
+  const a=nodeById(road.a),b=nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z);
+  const from=end(road.a)+PARKED.length/2,to=length-end(road.b)-PARKED.length/2;if(to<from)return;
+  const share=KERB_CARS.shares[hash(road.name||`road ${index}`)%KERB_CARS.shares.length];if(!share)return;
+  const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length,side=district.drivingSide==='left'?-1:1,nx=-uz*side,nz=ux*side;
+  const offset=roadWidth(road)/2+KERB_GAP+PARKED.width/2,count=Math.floor((to-from)/KERB_CARS.pitch)+1,start=from+(to-from-(count-1)*KERB_CARS.pitch)/2;
+  for(let slot=0;slot<count;slot++){
+   if(hash(`${index}:${slot}`)%100>=share*100)continue;
+   const along=start+slot*KERB_CARS.pitch,p={x:a.x+ux*along+nx*offset,z:a.z+uz*along+nz*offset};
+   const bounds=district.bounds;if(p.x<bounds.minX+4||p.x>bounds.maxX-4||p.z<bounds.minZ+4||p.z>bounds.maxZ-4)continue;
+   // The footprint is probed on a 5 × 3 grid: every corner, every edge midpoint and the long edges' quarter points.
+   const probes=[-1,-.5,0,.5,1].map(f=>f*PARKED.length/2).flatMap(l=>[-PARKED.width/2,0,PARKED.width/2].map(w=>({x:p.x+ux*l+nx*w,z:p.z+uz*l+nz*w})));
+   if(blocked(probes,.3)||nearSign(p,signs))continue;
+   if(nearOther.near(p,KERB_CARS.otherGap)||nearCar.near(p,KERB_CARS.carGap))continue;
+   const car={...p,kind:'car' as const,angle:Math.atan2(-uz,ux)};cars.push(car);nearCar.add(car);
+  }
+ });
+ return cars;
 }
 function planLife(bounds:{minX:number;maxX:number;minZ:number;maxZ:number},rural:boolean,signs:Sightline[]=[]):PropPlan[]{
  if(!lively||district.preset==='sketch')return [];
@@ -123,13 +170,17 @@ function planLife(bounds:{minX:number;maxX:number;minZ:number;maxZ:number},rural
  }
  return [];
 }
-function dressStreets(parent:THREE.Group,signs:Sightline[]=[],planned=planProps(signs)){
+/**
+ * Build the planned props into `parent`. Parked cars go into their own level-of-detail group (ParkedCars.ts),
+ * returned so the caller can update it with the taxi's position; `origin` is `parent`'s world position.
+ */
+function dressStreets(parent:THREE.Group,signs:Sightline[]=[],planned=planProps(signs),origin:Point={x:0,z:0},use?:(m:THREE.Material)=>THREE.Material){
+ const parked=createParkedCars(planned.filter(p=>p.kind==='car').map(p=>({x:p.x,z:p.z,angle:p.angle,seed:p.seed??`${p.x}/${p.z}`})),origin,use);parent.add(parked.group);
  for(const p of planned){
+  if(p.kind==='car')continue;
   const group=new THREE.Group();group.position.set(p.x,0,p.z);group.rotation.y=p.angle;parent.add(group);
   if(p.kind==='tree'){box(group,0,1.5,0,.35,3,.35,props.trunk);const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(2,0),material(props.crown));crown.position.y=3.4;group.add(crown);}
   if(p.kind==='lamp'){box(group,0,2.7,0,.16,5.4,.16,props.post);const head=box(group,.4,5.4,0,1.2,.15,.4,props.lampHead);if(lively)(head as THREE.Mesh).material=lampGlow??=new THREE.MeshBasicMaterial({color:props.lampHead});}
-  // Parked cars use the shared material cache so the tile batcher can merge them.
-  if(p.kind==='car'){const v=carVariant(p.seed??`${p.x}/${p.z}`);buildCar(group,v.kind,v.colour,colour=>material(colour));}
   if(p.kind==='person')group.add(createPerson(p.seed??`${p.x}/${p.z}`));
   if(p.kind==='bench'){box(group,0,.5,0,1.9,.14,.6,props.trunk);box(group,0,.95,.25,1.9,.6,.12,props.trunk);for(const x of [-.7,.7])box(group,x,.23,0,.14,.45,.5,props.post);}
   if(p.kind==='planter'){box(group,0,.3,0,.8,.6,.8,0x9e6c53);box(group,0,.65,0,.7,.2,.7,props.crown);for(const x of [-.2,.2])box(group,x,.85,.1,.16,.15,.16,0xdfc08a);}
@@ -142,6 +193,7 @@ function dressStreets(parent:THREE.Group,signs:Sightline[]=[],planned=planProps(
    else for(const z of [-.15,.15])box(group,-.65*scale,1.02*scale,z*scale,.12*scale,.22*scale,.08*scale,props.trunk);
   }
  }
+ return parked;
 }
 return {facadeVariant,facadeColor,roofGeometry,createFacadeMaterials,decorateBuildings,planProps,planLife,dressStreets};
 }

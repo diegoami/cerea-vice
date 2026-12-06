@@ -48,7 +48,7 @@ test('a traffic car fits its collision footprint, merges per material and faces 
 test('a parked car is varied by its world position, not its tile-local one',async()=>{
  const {createScenery}=await import('../src/world/Scenery');const {District}=await import('../src/world/district');
  const cerea=(await import('../public/maps/cerea.json')).default;const scenery=createScenery(new District(cerea as never));
- const paintOf=(seed:string)=>{const g=new THREE.Group();scenery.dressStreets(g,[],[{x:10,z:20,kind:'car',angle:0,seed}]);const colours=new Set<number>();g.traverse(o=>{if(o instanceof THREE.Mesh)colours.add((o.material as THREE.MeshLambertMaterial).color.getHex());});return [...colours].sort().join();};
+ const paintOf=(seed:string)=>{const g=new THREE.Group();scenery.dressStreets(g,[],[{x:10,z:20,kind:'car',angle:0,seed}]).update({x:10,z:20});const colours=new Set<number>();g.traverse(o=>{if(o instanceof THREE.Mesh)colours.add((o.material as THREE.MeshLambertMaterial).color.getHex());});return [...colours].sort().join();};
  const [a,b]=['1000/2000','1250/2000'];assert.notDeepEqual(carVariant(a),carVariant(b));
  assert.notEqual(paintOf(a),paintOf(b),'two tiles with a car at the same local offset differ');
  assert.equal(paintOf(a),paintOf(a));
