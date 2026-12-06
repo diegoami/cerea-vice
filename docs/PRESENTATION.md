@@ -118,10 +118,27 @@ out if any point touches a carriageway, square, bay, building (with 0.3 m cleara
 or water. `tests/placement.test.ts` puts a small pond, then a small building, on a
 quarter point alone and checks that the car is refused.
 
-Cars used to stand back on the verge, where buildings often blocked them, so more of
-them fit now: for example 33 instead of 17 in Verona's centre. Every roadside prop
-also keeps out of water on every map. Before #152 only the endless maps checked, and
-about 45 planned props (40 in the shipped tiles) stood in the Adige or other water.
+Since #153 parked cars come in rows, from their own kerbside pass after the trees,
+lamps and bystanders (`planKerbCars` in `src/world/Scenery.ts`, settings in
+`KERB_CARS`). Residential, tertiary and unclassified streets have places every 6.2 m
+along the kerb. Each street name gets a fixed share of them filled (none, about a
+third, most or nearly all), so some streets are lined with cars and others are empty,
+the same on every load. A junction or dead end keeps 9 m clear on each road into it.
+Cars keep 5.4 m between centres, so rows on neighbouring segments never overlap, and
+3 m from every other prop: a car can no longer take a bystander's place. Verona's
+centre went from 33 parked cars to 843, and the Veronese composite has about 8,100.
+
+Cars used to stand back on the verge, where buildings often blocked them. Every
+roadside prop also keeps out of water on every map. Before #152 only the endless maps
+checked, and about 45 planned props (40 in the shipped tiles) stood in the Adige or
+other water.
+
+So many cars cannot all be drawn in full, so `src/world/ParkedCars.ts` draws them in
+64 m cells. A cell starts as stand-ins: three boxes per car (body, glasshouse and a
+dark band for the wheels) in the car's own colours, merged into one vertex-coloured
+mesh, about 36 triangles a car and one draw call a cell. A cell within 40 m of the taxi
+swaps to the full cartoon cars, and swaps back beyond 60 m, so only the cars around
+the taxi pay for detail. Streamed tiles and the Cerea map both draw cars this way.
 
 Like all props, parked cars are scenery, not colliders. They are baked into the tile
 files, and `tools/replan-props.mjs` refreshes them in place. The map signature leaves
