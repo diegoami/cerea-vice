@@ -68,3 +68,18 @@ test('people on pedestrian streets stand in small groups, facing each other',()=
   }
  }
 });
+
+test('a parked car is refused when only a quarter point of its footprint edge touches water or a building',()=>{
+ // The 5 × 3 probe grid adds points a quarter of the way along each long edge; a 3 × 3 grid (corners and midpoints) would miss these.
+ const data=JSON.parse(readFileSync('public/maps/cerea.json','utf8'));
+ const context=new District(structuredClone(data)),car=createScenery(context).planProps().find(p=>p.kind==='car')!;
+ const road=kerbRoad(context,car)!,a=context.nodeById(road.a),b=context.nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z),ux=(b.x-a.x)/length,uz=(b.z-a.z)/length;
+ const out=Math.sign((car.x-(a.x+b.x)/2)*-uz+(car.z-(a.z+b.z)/2)*ux); // the side away from the carriageway
+ const quarter={x:car.x+ux*PARKED.length/4+-uz*out*PARKED.width/2,z:car.z+uz*PARKED.length/4+ux*out*PARKED.width/2};
+ const square=(half:number)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([dx,dz])=>({x:quarter.x+dx*half,z:quarter.z+dz*half}));
+ const planned=(district:unknown)=>createScenery(new District(district as typeof data)).planProps().some(p=>p.kind==='car'&&Math.hypot(p.x-car.x,p.z-car.z)<.01);
+ assert.ok(planned(structuredClone(data)),'the car stands there without the obstacle');
+ assert.equal(planned({...structuredClone(data),waterAreas:[...(data.waterAreas??[]),{name:'Test pond',points:square(.2),solid:[]}]}),false,'refused for water at a quarter point');
+ const building={x:quarter.x,z:quarter.z,width:.2,depth:.2,points:square(.1),height:3,color:0};
+ assert.equal(planned({...structuredClone(data),buildings:[...data.buildings,building]}),false,'refused for a building at a quarter point');
+});
