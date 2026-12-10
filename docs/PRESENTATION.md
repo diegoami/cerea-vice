@@ -133,12 +133,22 @@ roadside prop also keeps out of water on every map. Before #152 only the endless
 checked, and about 45 planned props (40 in the shipped tiles) stood in the Adige or
 other water.
 
-So many cars cannot all be drawn in full, so `src/world/ParkedCars.ts` draws them in
-64 m cells. A cell starts as stand-ins: three boxes per car (body, glasshouse and a
-dark band for the wheels) in the car's own colours, merged into one vertex-coloured
-mesh, about 36 triangles a car and one draw call a cell. A cell within 40 m of the taxi
-swaps to the full cartoon cars, and swaps back beyond 60 m, so only the cars around
-the taxi pay for detail. Streamed tiles and the Cerea map both draw cars this way.
+So many cars cannot all be drawn in full, so `src/world/ParkedCars.ts` gives every
+car a stand-in: three boxes (body, glasshouse and a dark band for the wheels) in the
+car's own colours, up to 36 triangles. The stand-ins of each 64 m cell are merged into
+one vertex-coloured mesh, one draw call a cell. Detail is per car: a car within 40 m
+of the taxi is drawn in full, and goes back to its stand-in beyond 60 m, so no full
+car is ever further than 60 m away. A cell's full cars are merged by material, and a
+promoted car's stand-in is hidden by collapsing its triangles. At most three full cars
+are built per frame, nearest first; the others keep their stand-ins until their turn,
+so driving into a full street spreads the work over several frames instead of one
+spike. Streamed tiles and the Cerea map both draw cars this way.
+
+Measured on the software renderer at 1280 × 900, driving for 8 s down a lined street
+near Piazza Cittadella, median and 95th-percentile frame times match `main`, and the
+worst frame is no worse. The branch delivered 3.5–9% fewer frames over the 8 s, inside
+the 10% budget. In Node, a parked-car update while driving costs under 2 ms at the
+99th percentile and at most 6–8 ms once warm (18 ms on the very first build).
 
 Like all props, parked cars are scenery, not colliders. They are baked into the tile
 files, and `tools/replan-props.mjs` refreshes them in place. The map signature leaves
