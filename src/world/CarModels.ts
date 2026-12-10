@@ -48,6 +48,11 @@ function lowerBody(s:Spec){
  geometry.translate(0,0,-(s.width-2*round)/2);return geometry;
 }
 
+/** A body's overall size, for cheap stand-ins: length, width, belt and roof heights, and the cabin's length and centre. */
+export function carDimensions(kind:CarBodyKind){
+ const s=SPECS[kind],[rb,rt,ft,fb]=s.cabin,back=Math.min(rb,rt),front=Math.max(ft,fb);
+ return {length:s.length,width:s.width,belt:s.belt,roof:s.roof,cabinLength:front-back,cabinCentre:(front+back)/2};
+}
 /** Deterministic body style and colour from any identity string. */
 export function carVariant(identity:string,kinds:readonly CarBodyKind[]=CAR_BODIES){
  let hash=2166136261;for(const c of identity)hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;

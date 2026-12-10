@@ -118,10 +118,37 @@ out if any point touches a carriageway, square, bay, building (with 0.3 m cleara
 or water. `tests/placement.test.ts` puts a small pond, then a small building, on a
 quarter point alone and checks that the car is refused.
 
-Cars used to stand back on the verge, where buildings often blocked them, so more of
-them fit now: for example 33 instead of 17 in Verona's centre. Every roadside prop
-also keeps out of water on every map. Before #152 only the endless maps checked, and
-about 45 planned props (40 in the shipped tiles) stood in the Adige or other water.
+Since #153 parked cars come in rows, from their own kerbside pass after the trees,
+lamps and bystanders (`planKerbCars` in `src/world/Scenery.ts`, settings in
+`KERB_CARS`). Residential, tertiary and unclassified streets have places every 6.2 m
+along the kerb. Each street name gets a fixed share of them filled (none, about a
+third, most or nearly all), so some streets are lined with cars and others are empty,
+the same on every load. A junction or dead end keeps 9 m clear on each road into it.
+Cars keep 5.4 m between centres, so rows on neighbouring segments never overlap, and
+3 m from every other prop: a car can no longer take a bystander's place. Verona's
+centre went from 33 parked cars to 843, and the Veronese composite has about 8,100.
+
+Cars used to stand back on the verge, where buildings often blocked them. Every
+roadside prop also keeps out of water on every map. Before #152 only the endless maps
+checked, and about 45 planned props (40 in the shipped tiles) stood in the Adige or
+other water.
+
+So many cars cannot all be drawn in full, so `src/world/ParkedCars.ts` gives every
+car a stand-in: three boxes (body, glasshouse and a dark band for the wheels) in the
+car's own colours, up to 36 triangles. The stand-ins of each 64 m cell are merged into
+one vertex-coloured mesh, one draw call a cell. Detail is per car: a car within 40 m
+of the taxi is drawn in full, and goes back to its stand-in beyond 60 m, so no full
+car is ever further than 60 m away. A cell's full cars are merged by material, and a
+promoted car's stand-in is hidden by collapsing its triangles. At most three full cars
+are built per frame, nearest first; the others keep their stand-ins until their turn,
+so driving into a full street spreads the work over several frames instead of one
+spike. Streamed tiles and the Cerea map both draw cars this way.
+
+Measured on the software renderer at 1280 × 900, driving for 8 s down a lined street
+near Piazza Cittadella, median and 95th-percentile frame times match `main`, and the
+worst frame is no worse. The branch delivered 3.5–9% fewer frames over the 8 s, inside
+the 10% budget. In Node, a parked-car update while driving costs under 2 ms at the
+99th percentile and at most 6–8 ms once warm (18 ms on the very first build).
 
 Like all props, parked cars are scenery, not colliders. They are baked into the tile
 files, and `tools/replan-props.mjs` refreshes them in place. The map signature leaves
