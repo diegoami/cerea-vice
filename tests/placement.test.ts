@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {District,projectToSegment,roadWidth} from '../src/world/district';
-import {createScenery,PARKED,KERB_GAP,type PropPlan} from '../src/world/Scenery';
+import {createScenery,PARKED,KERB_GAP,KERB_CARS,type PropPlan} from '../src/world/Scenery';
 import {isPedestrianStreet,planPedestrianStreets} from '../src/world/pedestrianStreets';
 
 const load=(file:string)=>{const data=JSON.parse(readFileSync(file,'utf8'));delete data.streaming;return new District(data);};
-/** The road a parked car belongs to: it stands exactly at the kerb distance from that road's centreline, beside its middle. */
+/** The road a parked car belongs to: parallel to it, exactly at the kerb distance from its centreline, beside it. */
 function kerbRoad(context:District,car:PropPlan){
  const offset=(r:(typeof context.roads)[number])=>roadWidth(r)/2+KERB_GAP+PARKED.width/2;
- return context.roads.find(r=>{const a=context.nodeById(r.a),b=context.nodeById(r.b),mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};return Math.abs(Math.hypot(car.x-mid.x,car.z-mid.z)-offset(r))<1e-6;});
+ return context.roads.find(r=>{
+  const a=context.nodeById(r.a),b=context.nodeById(r.b),length=Math.hypot(b.x-a.x,b.z-a.z),ux=(b.x-a.x)/length,uz=(b.z-a.z)/length;
+  const along=(car.x-a.x)*ux+(car.z-a.z)*uz,across=Math.abs((car.x-a.x)*-uz+(car.z-a.z)*ux);
+  return along>0&&along<length&&Math.abs(across-offset(r))<1e-6&&Math.abs(Math.cos(car.angle)-ux)<1e-9&&Math.abs(-Math.sin(car.angle)-uz)<1e-9;
+ });
 }
 function checkKerbside(context:District,side:1|-1){
  const cars=createScenery(context).planProps().filter(p=>p.kind==='car');
@@ -82,4 +86,38 @@ test('a parked car is refused when only a quarter point of its footprint edge to
  assert.equal(planned({...structuredClone(data),waterAreas:[...(data.waterAreas??[]),{name:'Test pond',points:square(.2),solid:[]}]}),false,'refused for water at a quarter point');
  const building={x:quarter.x,z:quarter.z,width:.2,depth:.2,points:square(.1),height:3,color:0};
  assert.equal(planned({...structuredClone(data),buildings:[...data.buildings,building]}),false,'refused for a building at a quarter point');
+});
+
+test('ordinary streets get rows of parked cars, some full and some empty, clear of junctions (#153)',()=>{
+ for(const [file,tiled] of [['public/maps/verona/manifest.json',true],['public/maps/cerea.json',false]] as const){
+  const context=tiled?load(file):new District(JSON.parse(readFileSync(file,'utf8')));
+  const plan=createScenery(context).planProps(),cars=plan.filter(p=>p.kind==='car');
+  assert.deepEqual(createScenery(context).planProps(),plan,'the same plan on every load');
+  const degree=new Map<string,number>();for(const r of context.roads){degree.set(r.a,(degree.get(r.a)??0)+1);degree.set(r.b,(degree.get(r.b)??0)+1);}
+  const perStreet=new Map<string,number>();
+  for(const car of cars){
+   const road=kerbRoad(context,car)!;assert.ok(KERB_CARS.classes.includes(road.roadClass!),`${road.roadClass} streets have no kerbside parking`);
+   perStreet.set(road.name,(perStreet.get(road.name)??0)+1);
+   // A junction or dead end keeps its corner clear: the car's nearer end stays junctionGap away along the road.
+   const a=context.nodeById(road.a),b=context.nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z),along=((car.x-a.x)*(b.x-a.x)+(car.z-a.z)*(b.z-a.z))/length;
+   for(const [id,distance] of [[road.a,along],[road.b,length-along]] as const)
+    if(degree.get(id)!==2)assert.ok(distance>=KERB_CARS.junctionGap+PARKED.length/2-1e-6,`car ${distance.toFixed(1)} m from a junction`);
+   for(const other of cars)if(other!==car)assert.ok(Math.hypot(other.x-car.x,other.z-car.z)>=KERB_CARS.carGap,'cars never overlap');
+   for(const other of plan)if(other.kind!=='car')assert.ok(Math.hypot(other.x-car.x,other.z-car.z)>=KERB_CARS.otherGap,'cars keep clear of the other props');
+  }
+  const eligible=new Set(context.roads.filter(r=>KERB_CARS.classes.includes(r.roadClass??'')).map(r=>r.name));
+  const counts=[...perStreet.values()];
+  assert.ok(Math.max(...counts)>=8,`a full street has a row of cars (${Math.max(...counts)})`);
+  assert.ok([...eligible].some(name=>!perStreet.has(name)),'some streets have no parked cars');
+  assert.ok(cars.length>10*33/2,`${cars.length} parked cars`);
+ }
+});
+
+test('the kerbside pass leaves trees, lamps and bystanders where they were (#153 R5)',()=>{
+ const context=load('public/maps/lower-verona/manifest.json'),plan=createScenery(context).planProps();
+ // A car used to take this bystander's place; now cars are placed after the other props and avoid them.
+ assert.ok(plan.some(p=>p.kind==='person'&&Math.hypot(p.x-4351,p.z-482)<1),'the bystander near 4351, 482 stands again');
+ const verge=plan.filter(p=>p.kind!=='car'),cars=plan.filter(p=>p.kind==='car');
+ assert.deepEqual(plan.slice(0,verge.length),verge,'verge props are planned first, independent of cars');
+ assert.ok(cars.length>verge.length,'far more parked cars than other props');
 });

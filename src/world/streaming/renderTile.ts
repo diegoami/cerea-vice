@@ -13,7 +13,7 @@ import {BAND_SPACING,isPedestrianStreet,planPedestrianStreets} from '../pedestri
 import {createPerson,createDistantPerson} from '../PersonModels';
 import {roadsideBoards} from '../roadsideBoards';
 export type Surfaces=ReturnType<ReturnType<typeof createScenery>['createFacadeMaterials']>;
-export interface RenderedTile {group:THREE.Group;anchor:Point;bounds:Bounds;setDetail(enabled:boolean):void;updatePlates(distance:number):void;dispose():void}
+export interface RenderedTile {group:THREE.Group;anchor:Point;bounds:Bounds;setDetail(enabled:boolean):void;updatePlates(distance:number,near:Point):void;dispose():void}
 /** Tile data is local and owner-assigned; all GPU vertices are relative to its centre. */
 export function renderTile(context:District,payload:TilePayload,ref:TileRef,surfaces:Surfaces,materials:TileMaterials):RenderedTile{
  const anchor={x:(ref.bounds.minX+ref.bounds.maxX)/2,z:(ref.bounds.minZ+ref.bounds.maxZ)/2};
@@ -86,7 +86,7 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  const life=scenery.planLife(ref.bounds,payload.ground==='rural',[...payload.plates,...payload.boards]);
  const props=[...payload.props,...life].map(p=>({...p,...local(p),seed:`${p.x}/${p.z}`}));
  for(const p of props)if(p.kind==='person')figures.push({x:p.x,z:p.z,angle:p.angle,identity:p.seed});
- scenery.dressStreets(detail,[],props.filter(p=>p.kind!=='person'));
+ const parked=scenery.dressStreets(detail,[],props.filter(p=>p.kind!=='person'),anchor,m=>materials.use(m));
  // People: cheap figures by default, swapped for full cartoon figures on tiles near the taxi (PEOPLE_RADIUS).
  // The choice is per tile, by its nearest edge, so every figure on a tile changes together.
  const distantPeople=new THREE.Group(),nearPeople=new THREE.Group();distantPeople.name='distant-people';nearPeople.name='near-people';detail.add(distantPeople,nearPeople);
@@ -99,7 +99,7 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
   for(const [mat,geometries] of groups){const merged=mergeGeometries(geometries,false);if(!merged)throw new Error('Tile batch mismatch');parent.add(new THREE.Mesh(merged,mat));for(const g of geometries)g.dispose();}
   for(const m of originals){m.removeFromParent();m.geometry.dispose();}
  };
- batch(group,[detail,simple]);batch(detail,[nearPeople,distantPeople]);batch(distantPeople);batch(simple);
+ batch(group,[detail,simple]);batch(detail,[nearPeople,distantPeople,parked.group]);batch(distantPeople);batch(simple);
  let disposed=false;const tileMaterials=materials;
  let nearShown=false;
  const showNear=(on:boolean)=>{
@@ -116,6 +116,6 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
   plates.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});plates.clear();
  };
  return {group,anchor,bounds:ref.bounds,setDetail(enabled){detail.visible=enabled;simple.visible=!enabled;},
-  updatePlates(distance){if(distance<=PLATE_RADIUS.show)showPlates(true);else if(distance>PLATE_RADIUS.hide)showPlates(false);if(distance<=PEOPLE_RADIUS.show)showNear(true);else if(distance>PEOPLE_RADIUS.hide)showNear(false);},
-  dispose(){if(disposed)return;showPlates(false);showNear(false);disposed=true;group.removeFromParent();const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();group.traverse(o=>{if(o instanceof THREE.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(!m.userData.shared){materials.add(m);const map=(m as THREE.MeshBasicMaterial).map;if(map)textures.add(map);}}});for(const g of geometries)g.dispose();for(const t of textures)t.dispose();for(const m of materials)m.dispose();group.clear();}};
+  updatePlates(distance,near){parked.update(near);if(distance<=PLATE_RADIUS.show)showPlates(true);else if(distance>PLATE_RADIUS.hide)showPlates(false);if(distance<=PEOPLE_RADIUS.show)showNear(true);else if(distance>PEOPLE_RADIUS.hide)showNear(false);},
+  dispose(){if(disposed)return;showPlates(false);showNear(false);parked.dispose();disposed=true;group.removeFromParent();const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();group.traverse(o=>{if(o instanceof THREE.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(!m.userData.shared){materials.add(m);const map=(m as THREE.MeshBasicMaterial).map;if(map)textures.add(map);}}});for(const g of geometries)g.dispose();for(const t of textures)t.dispose();for(const m of materials)m.dispose();group.clear();}};
 }

@@ -42,6 +42,7 @@ class World {
   readonly collisionIndex:SpatialGrid<Rect>;
   private readonly simpleBuildings=new THREE.Group();
   private readonly detail=new THREE.Group();
+  private parked?:ReturnType<ReturnType<typeof createScenery>['dressStreets']>;
   private sky?:THREE.CanvasTexture;
   private skyHour=-1;
   private cycle?:DayNight;
@@ -178,7 +179,9 @@ class World {
     const noEntry=planVittoriaNoEntrySign();
     if(noEntry)signpost(scene,noEntry.position.x,noEntry.position.z,["SENSO VIETATO","V.LE VITTORIA"],noEntry.angle,"#943f37",noEntry.width,noEntry.height);
     for(const plan of planEdgeSigns())signpost(scene,plan.position.x,plan.position.z,[plan.boundary?"FINE ZONA":"STRADA CHIUSA","TORNA INDIETRO"],plan.angle,"#755e46",plan.width,plan.height);
-    decorateBuildings(this.detail);dressStreets(this.detail,[...streetPlates.plates,...plannedSigns.signs,...planParkingSigns(),...planEdgeSigns(),...(noEntry?[noEntry]:[])]);
+    decorateBuildings(this.detail);
+    const signs=[...streetPlates.plates,...plannedSigns.signs,...planParkingSigns(),...planEdgeSigns(),...(noEntry?[noEntry]:[])];
+    const parked=dressStreets(this.detail,signs,undefined,frame.anchor);this.detail.remove(parked.group);this.parked=parked;
     const batch=(parent:THREE.Object3D)=>{
     parent.updateMatrixWorld(true);
     const batches=new Map<THREE.Material,THREE.BufferGeometry[]>();
@@ -199,6 +202,8 @@ class World {
     for(const mesh of originals){mesh.removeFromParent();mesh.geometry.dispose();}
     };
     batch(scene);batch(this.simpleBuildings);batch(this.detail);scene.add(this.simpleBuildings,this.detail);
+    // Parked cars keep their own cells (ParkedCars.ts), outside the batch, and switch detail as the taxi moves.
+    this.detail.add(parked.group);parked.update(logical.spawn);
     // Physics retains original world coordinates, independently of render rebases.
     for(let i=0;i<this.colliders.length;i++){
       const r=this.colliders[i],shift=(p:Point)=>({x:p.x+frame.anchor.x,z:p.z+frame.anchor.z});
@@ -216,7 +221,7 @@ class World {
     for(const child of [...this.scene.children])if(!(child instanceof THREE.Light))this.content.add(child);
     this.scene.add(this.content);
   }
-  updateFrame(position:Point&{heading?:number}){this.frame.rebase(position);const offset=this.frame.contentOffset;this.content.position.set(offset.x,0,offset.z);this.cycle?.position(this.frame.toLocal(position),position.heading??0);}
+  updateFrame(position:Point&{heading?:number}){this.frame.rebase(position);const offset=this.frame.contentOffset;this.content.position.set(offset.x,0,offset.z);this.cycle?.position(this.frame.toLocal(position),position.heading??0);this.parked?.update(position);}
   setDetail(enabled:boolean){this.detail.visible=enabled;this.simpleBuildings.visible=!enabled;}
   updateDaylight(hour:number) {
     if(this.cycle){this.cycle.update(hour);return;}
