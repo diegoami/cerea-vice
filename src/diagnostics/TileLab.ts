@@ -19,7 +19,7 @@ export function runTileLab(root:HTMLElement,context:District){
  const stop=()=>{renderer.setAnimationLoop(null);result.fetchMs=world.stream.stats.fetchMs;result.buildMs=world.stream.stats.buildMs;world.dispose();result.afterDispose={geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,resident:world.stream.resident.size};result.done=true;panel.textContent='TILE LAB COMPLETE · scripted jumps, not gameplay\n'+JSON.stringify(result,null,2);};
  renderer.setAnimationLoop(time=>{
   const point=stations[stage],heading=stage===0||stage===4?context.spawn.heading:0;
-  world.updateFrame(point);world.updateDaylight(8);
+  world.beginFrame();world.updateFrame(point);world.updateDaylight(8);
   const local=world.frame.toLocal(point);camera.position.set(local.x,2.05,local.z);camera.lookAt(local.x+Math.sin(heading)*30,2.05-2.6,local.z-Math.cos(heading)*30);
   renderer.info.reset();
   interior.update({...local,heading,speed:0,steering:0,gear:'D'});interior.renderMirrors(renderer,world.scene,last?Math.min(.1,(time-last)/1000):0);renderer.render(world.scene,camera);

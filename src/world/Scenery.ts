@@ -1,5 +1,5 @@
 import {createPerson} from './People';
-import {createParkedCars} from './ParkedCars';
+import {createParkedCars,type BuildBudget} from './ParkedCars';
 import * as THREE from 'three';
 import { roadWidth, inRect, pointInPolygon, projectToSegment, type Point } from "./district";
 import { box, material } from './builders';
@@ -15,9 +15,10 @@ export const KERB_GAP=.15;
 /**
  * Kerbside parking (#153): which streets have it, how full they are and how the places are spaced.
  * `pitch` is a place's length (car plus gap); cars on neighbouring segments keep `carGap` between centres,
- * and `otherGap` from trees, lamps and bystanders. Junctions and dead ends keep `junctionGap` clear.
+ * and `otherGap` from trees, lamps and bystanders. Junctions, dead ends, corners where the street name
+ * changes and turns sharper than `bendDegrees` keep `junctionGap` clear; a gentle bend needs `throughGap`.
  */
-export const KERB_CARS={classes:['residential','tertiary','unclassified','living_street'],shares:[0,.35,.6,.85],pitch:6.2,carGap:5.4,otherGap:3,junctionGap:9,throughGap:.4};
+export const KERB_CARS={classes:['residential','tertiary','unclassified','living_street'],shares:[0,.35,.6,.85],pitch:6.2,carGap:5.4,otherGap:3,junctionGap:9,throughGap:.4,bendDegrees:35};
 /** Points bucketed into 32 m cells, for "anything within r of p" while a plan grows (r up to 32 m). */
 function buckets(){
  const cells=new Map<string,PropPlan[]>(),key=(x:number,z:number)=>`${Math.floor(x/32)},${Math.floor(z/32)}`;
@@ -133,14 +134,24 @@ function planProps(signs:Sightline[]=[]):PropPlan[]{
  * clear (the 5 × 3 probe grid of planProps) and it keeps its distance from the other props, which stay.
  */
 function planKerbCars(others:PropPlan[],signs:Sightline[]):PropPlan[]{
- const cars:PropPlan[]=[],degree=new Map<string,number>();
- for(const r of roads){degree.set(r.a,(degree.get(r.a)??0)+1);degree.set(r.b,(degree.get(r.b)??0)+1);}
- const end=(id:string)=>degree.get(id)===2?KERB_CARS.throughGap:KERB_CARS.junctionGap;
+ const cars:PropPlan[]=[],incident=new Map<string,typeof roads>();
+ for(const r of roads)for(const id of [r.a,r.b]){const list=incident.get(id);if(list)list.push(r);else incident.set(id,[r]);}
+ /** Away from node `id` along `road`, as a unit vector. */
+ const leaving=(road:(typeof roads)[number],id:string)=>{const from=nodeById(id),to=nodeById(road.a===id?road.b:road.a),l=Math.hypot(to.x-from.x,to.z-from.z);return {x:(to.x-from.x)/l,z:(to.z-from.z)/l};};
+ // Only a gentle bend in one street is a through node. A junction, a dead end, a corner where the
+ // name changes or a sharp turn keeps the full gap (#160).
+ const end=(id:string,road:(typeof roads)[number])=>{
+  const at=incident.get(id)??[];if(at.length!==2)return KERB_CARS.junctionGap;
+  const other=at[0]===road?at[1]:at[0];if(other.name!==road.name)return KERB_CARS.junctionGap;
+  const u=leaving(road,id),v=leaving(other,id);
+  // Straight on, the two roads leave the node in opposite directions (u·v = -1).
+  return u.x*v.x+u.z*v.z>-Math.cos(KERB_CARS.bendDegrees*Math.PI/180)?KERB_CARS.junctionGap:KERB_CARS.throughGap;
+ };
  const nearOther=buckets(),nearCar=buckets();for(const o of others)nearOther.add(o);
  roads.forEach((road,index)=>{
   if(!KERB_CARS.classes.includes(road.roadClass??'')||road.bridge)return;
   const a=nodeById(road.a),b=nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z);
-  const from=end(road.a)+PARKED.length/2,to=length-end(road.b)-PARKED.length/2;if(to<from)return;
+  const from=end(road.a,road)+PARKED.length/2,to=length-end(road.b,road)-PARKED.length/2;if(to<from)return;
   const share=KERB_CARS.shares[hash(road.name||`road ${index}`)%KERB_CARS.shares.length];if(!share)return;
   const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length,side=district.drivingSide==='left'?-1:1,nx=-uz*side,nz=ux*side;
   const offset=roadWidth(road)/2+KERB_GAP+PARKED.width/2,count=Math.floor((to-from)/KERB_CARS.pitch)+1,start=from+(to-from-(count-1)*KERB_CARS.pitch)/2;
@@ -174,8 +185,8 @@ function planLife(bounds:{minX:number;maxX:number;minZ:number;maxZ:number},rural
  * Build the planned props into `parent`. Parked cars go into their own level-of-detail group (ParkedCars.ts),
  * returned so the caller can update it with the taxi's position; `origin` is `parent`'s world position.
  */
-function dressStreets(parent:THREE.Group,signs:Sightline[]=[],planned=planProps(signs),origin:Point={x:0,z:0},use?:(m:THREE.Material)=>THREE.Material){
- const parked=createParkedCars(planned.filter(p=>p.kind==='car').map(p=>({x:p.x,z:p.z,angle:p.angle,seed:p.seed??`${p.x}/${p.z}`})),origin,use);parent.add(parked.group);
+function dressStreets(parent:THREE.Group,signs:Sightline[]=[],planned=planProps(signs),origin:Point={x:0,z:0},use?:(m:THREE.Material)=>THREE.Material,budget?:BuildBudget){
+ const parked=createParkedCars(planned.filter(p=>p.kind==='car').map(p=>({x:p.x,z:p.z,angle:p.angle,seed:p.seed??`${p.x}/${p.z}`})),origin,use,budget);parent.add(parked.group);
  for(const p of planned){
   if(p.kind==='car')continue;
   const group=new THREE.Group();group.position.set(p.x,0,p.z);group.rotation.y=p.angle;parent.add(group);

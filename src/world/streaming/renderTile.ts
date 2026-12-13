@@ -8,6 +8,7 @@ import {createScenery} from '../Scenery';
 import type {Point,Rect,Bounds} from '../schema';
 import type {TileRef,TilePayload} from './schema';
 import {PLATE_RADIUS,PEOPLE_RADIUS} from './TileStream';
+import type {BuildBudget} from '../ParkedCars';
 import {ground,paving,pedestrianFurniture,props as propColours,features as feature} from '../palette';
 import {BAND_SPACING,isPedestrianStreet,planPedestrianStreets} from '../pedestrianStreets';
 import {createPerson,createDistantPerson} from '../PersonModels';
@@ -15,7 +16,7 @@ import {roadsideBoards} from '../roadsideBoards';
 export type Surfaces=ReturnType<ReturnType<typeof createScenery>['createFacadeMaterials']>;
 export interface RenderedTile {group:THREE.Group;anchor:Point;bounds:Bounds;setDetail(enabled:boolean):void;updatePlates(distance:number,near:Point):void;dispose():void}
 /** Tile data is local and owner-assigned; all GPU vertices are relative to its centre. */
-export function renderTile(context:District,payload:TilePayload,ref:TileRef,surfaces:Surfaces,materials:TileMaterials):RenderedTile{
+export function renderTile(context:District,payload:TilePayload,ref:TileRef,surfaces:Surfaces,materials:TileMaterials,budget?:BuildBudget):RenderedTile{
  const anchor={x:(ref.bounds.minX+ref.bounds.maxX)/2,z:(ref.bounds.minZ+ref.bounds.maxZ)/2};
  const local=(p:Point)=>({x:p.x-anchor.x,z:p.z-anchor.z});
  const localRect=<T extends Rect>(r:T):T=>({...r,...local(r),points:r.points?.map(local),holes:r.holes?.map(h=>h.map(local))});
@@ -86,7 +87,7 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  const life=scenery.planLife(ref.bounds,payload.ground==='rural',[...payload.plates,...payload.boards]);
  const props=[...payload.props,...life].map(p=>({...p,...local(p),seed:`${p.x}/${p.z}`}));
  for(const p of props)if(p.kind==='person')figures.push({x:p.x,z:p.z,angle:p.angle,identity:p.seed});
- const parked=scenery.dressStreets(detail,[],props.filter(p=>p.kind!=='person'),anchor,m=>materials.use(m));
+ const parked=scenery.dressStreets(detail,[],props.filter(p=>p.kind!=='person'),anchor,m=>materials.use(m),budget);
  // People: cheap figures by default, swapped for full cartoon figures on tiles near the taxi (PEOPLE_RADIUS).
  // The choice is per tile, by its nearest edge, so every figure on a tile changes together.
  const distantPeople=new THREE.Group(),nearPeople=new THREE.Group();distantPeople.name='distant-people';nearPeople.name='near-people';detail.add(distantPeople,nearPeople);
