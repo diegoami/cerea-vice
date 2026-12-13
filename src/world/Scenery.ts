@@ -144,8 +144,9 @@ function planKerbCars(others:PropPlan[],signs:Sightline[]):PropPlan[]{
   const at=incident.get(id)??[];if(at.length!==2)return KERB_CARS.junctionGap;
   const other=at[0]===road?at[1]:at[0];if(other.name!==road.name)return KERB_CARS.junctionGap;
   const u=leaving(road,id),v=leaving(other,id);
-  // Straight on, the two roads leave the node in opposite directions (u·v = -1).
-  return u.x*v.x+u.z*v.z>-Math.cos(KERB_CARS.bendDegrees*Math.PI/180)?KERB_CARS.junctionGap:KERB_CARS.throughGap;
+  // Straight on, the two roads leave the node in opposite directions (u·v = -1). Written so that a
+  // zero-length road, whose direction is NaN, fails the test and keeps the junction gap (#162).
+  return u.x*v.x+u.z*v.z<=-Math.cos(KERB_CARS.bendDegrees*Math.PI/180)?KERB_CARS.throughGap:KERB_CARS.junctionGap;
  };
  const nearOther=buckets(),nearCar=buckets();for(const o of others)nearOther.add(o);
  roads.forEach((road,index)=>{
