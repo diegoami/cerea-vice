@@ -13,9 +13,13 @@ import type {Point} from './district';
  * are merged by material, and a promoted car's stand-in is hidden by collapsing its triangles.
  * At most `buildsPerUpdate` full cars are built per update, nearest first; the rest keep their
  * stand-ins until their turn, so driving into a full street spreads the work over several frames.
+ * A streamed world passes one shared `BuildBudget` to all its tiles and refills it once a frame, so the
+ * cap holds for the whole world, not per tile (#160).
  */
 export const PARKED_CAR_LOD={cell:64,show:40,hide:60,buildsPerUpdate:3};
 export interface ParkedCar {x:number;z:number;angle:number;seed:string}
+/** Full-car builds still allowed this frame, shared by every caller that holds the same object. */
+export interface BuildBudget {remaining:number}
 /** Converts a car's materials, e.g. to a tile's shared material cache. */
 type Use=(material:THREE.Material)=>THREE.Material;
 
@@ -55,7 +59,7 @@ function fullCar(car:ParkedCar,use:Use){
  * Parked cars in a parent's local coordinates; `origin` is that frame's world position, so `update`
  * can take the taxi's world position.
  */
-export function createParkedCars(cars:ParkedCar[],origin:Point={x:0,z:0},use:Use=m=>m){
+export function createParkedCars(cars:ParkedCar[],origin:Point={x:0,z:0},use:Use=m=>m,budget?:BuildBudget){
  const group=new THREE.Group();group.name='parked-cars';
  const byCell=new Map<string,ParkedCar[]>();
  for(const car of cars){const key=`${Math.floor((car.x+origin.x)/PARKED_CAR_LOD.cell)},${Math.floor((car.z+origin.z)/PARKED_CAR_LOD.cell)}`;const list=byCell.get(key);if(list)list.push(car);else byCell.set(key,[car]);}
@@ -101,7 +105,9 @@ export function createParkedCars(cars:ParkedCar[],origin:Point={x:0,z:0},use:Use
     });
    }
    // Build the nearest few now; the others keep their stand-ins until a later update.
-   for(const w of wanted.sort((a,b)=>a.distance-b.distance).slice(0,PARKED_CAR_LOD.buildsPerUpdate)){w.cell.built.set(w.index,fullCar(w.cell.cars[w.index],use));changed.add(w.cell);}
+   const allowance=Math.max(0,budget?budget.remaining:PARKED_CAR_LOD.buildsPerUpdate),build=wanted.sort((a,b)=>a.distance-b.distance).slice(0,allowance);
+   if(budget)budget.remaining-=build.length;
+   for(const w of build){w.cell.built.set(w.index,fullCar(w.cell.cars[w.index],use));changed.add(w.cell);}
    for(const cell of changed)refresh(cell);
   },
   dispose(){for(const cell of cells){freeNear(cell);for(const parts of cell.built.values())freeParts(parts);cell.built.clear();cell.far.geometry.dispose();}group.clear();group.removeFromParent();}};

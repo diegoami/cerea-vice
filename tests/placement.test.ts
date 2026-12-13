@@ -88,20 +88,26 @@ test('a parked car is refused when only a quarter point of its footprint edge to
  assert.equal(planned({...structuredClone(data),buildings:[...data.buildings,building]}),false,'refused for a building at a quarter point');
 });
 
-test('ordinary streets get rows of parked cars, some full and some empty, clear of junctions (#153)',()=>{
+test('ordinary streets get rows of parked cars, some full and some empty, clear of junctions and corners (#153, #160)',()=>{
  for(const [file,tiled] of [['public/maps/verona/manifest.json',true],['public/maps/cerea.json',false]] as const){
   const context=tiled?load(file):new District(JSON.parse(readFileSync(file,'utf8')));
   const plan=createScenery(context).planProps(),cars=plan.filter(p=>p.kind==='car');
   assert.deepEqual(createScenery(context).planProps(),plan,'the same plan on every load');
-  const degree=new Map<string,number>();for(const r of context.roads){degree.set(r.a,(degree.get(r.a)??0)+1);degree.set(r.b,(degree.get(r.b)??0)+1);}
+  const incident=new Map<string,typeof context.roads>();for(const r of context.roads)for(const id of [r.a,r.b])incident.set(id,[...(incident.get(id)??[]),r]);
+  /** Only a gentle bend within one street (same name, turning by at most 35°) may have cars close to the node. */
+  const gentleBend=(id:string,road:(typeof context.roads)[number])=>{
+   const at=incident.get(id)!;if(at.length!==2)return false;const other=at[0]===road?at[1]:at[0];if(other.name!==road.name)return false;
+   const away=(r:typeof road)=>{const n=context.nodeById(id),m=context.nodeById(r.a===id?r.b:r.a),l=Math.hypot(m.x-n.x,m.z-n.z);return {x:(m.x-n.x)/l,z:(m.z-n.z)/l};};
+   const u=away(road),v=away(other);return u.x*v.x+u.z*v.z<=-Math.cos(35*Math.PI/180); // a fixed 35°, not the planner's own setting, so loosening it fails here
+  };
   const perStreet=new Map<string,number>();
   for(const car of cars){
    const road=kerbRoad(context,car)!;assert.ok(KERB_CARS.classes.includes(road.roadClass!),`${road.roadClass} streets have no kerbside parking`);
    perStreet.set(road.name,(perStreet.get(road.name)??0)+1);
-   // A junction or dead end keeps its corner clear: the car's nearer end stays junctionGap away along the road.
+   // A junction, dead end, name change or sharp turn keeps its corner clear (#160): the car's nearer end stays junctionGap away.
    const a=context.nodeById(road.a),b=context.nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z),along=((car.x-a.x)*(b.x-a.x)+(car.z-a.z)*(b.z-a.z))/length;
    for(const [id,distance] of [[road.a,along],[road.b,length-along]] as const)
-    if(degree.get(id)!==2)assert.ok(distance>=KERB_CARS.junctionGap+PARKED.length/2-1e-6,`car ${distance.toFixed(1)} m from a junction`);
+    if(!gentleBend(id,road))assert.ok(distance>=KERB_CARS.junctionGap+PARKED.length/2-1e-6,`car ${distance.toFixed(1)} m from a corner of ${road.name}`);
    for(const other of cars)if(other!==car)assert.ok(Math.hypot(other.x-car.x,other.z-car.z)>=KERB_CARS.carGap,'cars never overlap');
    for(const other of plan)if(other.kind!=='car')assert.ok(Math.hypot(other.x-car.x,other.z-car.z)>=KERB_CARS.otherGap,'cars keep clear of the other props');
   }

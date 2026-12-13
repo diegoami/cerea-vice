@@ -123,10 +123,12 @@ lamps and bystanders (`planKerbCars` in `src/world/Scenery.ts`, settings in
 `KERB_CARS`). Residential, tertiary and unclassified streets have places every 6.2 m
 along the kerb. Each street name gets a fixed share of them filled (none, about a
 third, most or nearly all), so some streets are lined with cars and others are empty,
-the same on every load. A junction or dead end keeps 9 m clear on each road into it.
+the same on every load. A junction or dead end keeps 9 m clear on each road into it,
+and since #160 so does a corner where the street name changes or the road turns by more
+than 35°. Only a gentle bend within one street lets a row carry on past the node.
 Cars keep 5.4 m between centres, so rows on neighbouring segments never overlap, and
 3 m from every other prop: a car can no longer take a bystander's place. Verona's
-centre went from 33 parked cars to 843, and the Veronese composite has about 8,100.
+centre went from 33 parked cars to 823, and the Veronese composite has about 8,000.
 
 Cars used to stand back on the verge, where buildings often blocked them. Every
 roadside prop also keeps out of water on every map. Before #152 only the endless maps
@@ -140,7 +142,8 @@ one vertex-coloured mesh, one draw call a cell. Detail is per car: a car within 
 of the taxi is drawn in full, and goes back to its stand-in beyond 60 m, so no full
 car is ever further than 60 m away. A cell's full cars are merged by material, and a
 promoted car's stand-in is hidden by collapsing its triangles. At most three full cars
-are built per frame, nearest first; the others keep their stand-ins until their turn,
+are built per frame across the whole world, nearest first: streamed tiles share one
+budget (#160), refilled every frame and spent by the nearest tiles first; the others keep their stand-ins until their turn,
 so driving into a full street spreads the work over several frames instead of one
 spike. Streamed tiles and the Cerea map both draw cars this way.
 
