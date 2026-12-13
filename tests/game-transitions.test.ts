@@ -36,7 +36,7 @@ function harness(data:unknown=contextHarbor,maps?:{id:string;name:string;hidden?
   streamStatus:{hidden:true,textContent:''},screen:'running',car:new Car(),parking:new Parking(),mission:new Mission(),previousTime:1000,accumulator:0,
   districtSwitchReady:false,ignorePauseUntil:0,missionRevision:-1,waitForDrivingRelease:false,
   input:{bindings:structuredClone(defaultBindings),settingsInput:{move:0,confirm:false,keyboardConfirm:false},poll:()=>({...actions}),controllerDisconnected:false,setMouseCaptured:noop,menuHeld:false,drivingReleased:true},
-  resize:noop,retro:{render:noop},renderer:{domElement:{focus:noop},render:noop},world:{frame:new LocalFrame({x:0,z:0}),updateFrame:noop,collisionIndex:[],colliders:[],updateDaylight:noop},
+  resize:noop,retro:{render:noop},renderer:{domElement:{focus:noop},render:noop},world:{frame:new LocalFrame({x:0,z:0}),beginFrame:noop,updateFrame:noop,collisionIndex:[],colliders:[],updateDaylight:noop},
   cockpit:{update:noop,camera:{}},interior:{update:noop,renderMirrors:noop,setPassenger:noop},sound:{update:noop,unlock:noop,state:'running'},radio:{update:noop,next:()=>radioSkips++,playable:true,summary:'1/2 Test'},motion:new BodyMotion(),
   settings:{...defaults},settingsPanel:{update:()=>false},
   hud:{setHint:noop,confirmAtlasPosition:()=>markers++,setAtlasInformation:noop,show:noop,update:noop,setTaxiMessage:noop,
@@ -76,7 +76,7 @@ test('Game holds driving inputs until both atlas triggers are released and gates
 
 test('Game freezes physical/taxi time while streamed scenery is unavailable, then resumes without marker writes',()=>{
  const h=harness();let ready=false;
- const world=Object.assign(Object.create(StreamingWorld.prototype),{frame:new LocalFrame({x:0,z:0}),updateFrame:()=>{},updateDaylight:()=>{},readyAt:()=>ready,collisionIndex:[],stream:{stats:{failures:0}}});
+ const world=Object.assign(Object.create(StreamingWorld.prototype),{frame:new LocalFrame({x:0,z:0}),beginFrame:()=>{},updateFrame:()=>{},updateDaylight:()=>{},readyAt:()=>ready,collisionIndex:[],stream:{stats:{failures:0}}});
  Object.assign(h.game,{world});const before=h.game.mission.elapsed;
  for(let i=0;i<30;i++)h.step({throttle:1});
  assert.equal(h.game.mission.elapsed,before);assert.equal(h.game.car.speed,0);assert.equal(h.markers(),0);

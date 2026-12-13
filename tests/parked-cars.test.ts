@@ -77,3 +77,22 @@ test('tiles sharing one build budget build at most that many cars between them i
  assert.equal(left.detailedCars.length+right.detailedCars.length,inRange);
  left.dispose();right.dispose();
 });
+
+test('a rendered frame builds at most the budget even when the world updates twice in it (#160)',async()=>{
+ // Game.frame() calls updateFrame before and after physics; the budget is refilled by beginFrame, once.
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({width:0,height:0,getContext:()=>new Proxy({}, {get(target,key){if(key==='measureText')return (text:string)=>({width:text.length*12});if(key==='createLinearGradient')return ()=>({addColorStop(){}});return Reflect.get(target,key)??(()=>{});}})})}});
+ try{
+  const [{createWorld},{District},{default:cerea}]=await Promise.all([import('../src/world/World'),import('../src/world/district'),import('../public/maps/cerea.json')]);
+  const context=new District(cerea),world=new (createWorld(context).World)(),parked=(world as unknown as {parked:{detailedCars:{x:number;z:number}[]}}).parked;
+  // One frame at each street node of the map, so some frames start beside a row of unbuilt cars.
+  const deltas:number[]=[];
+  for(const node of cerea.nodes){
+   const before=new Set(parked.detailedCars.map(c=>`${c.x},${c.z}`));
+   world.beginFrame();world.updateFrame(node);world.updateFrame(node);
+   deltas.push(parked.detailedCars.filter(c=>!before.has(`${c.x},${c.z}`)).length);
+  }
+  assert.ok(deltas.every(d=>d<=PARKED_CAR_LOD.buildsPerUpdate),`at most ${PARKED_CAR_LOD.buildsPerUpdate} new full cars a frame, got ${Math.max(...deltas)}`);
+  assert.ok(deltas.includes(PARKED_CAR_LOD.buildsPerUpdate),'some frames have more cars waiting than the budget');
+ }finally{if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');}
+});

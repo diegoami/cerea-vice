@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { roadWidth, inRect, projectToSegment, pointInPolygon, type Point, type Rect } from "./district";
 import { createScenery } from "./Scenery";
+import { PARKED_CAR_LOD, type BuildBudget } from "./ParkedCars";
 import { createHarborWorld } from "./HarborWorld";
 import { box, sign, signpost, material, streetNamePlate } from "./builders";
 import { signRows } from "./placeNames";
@@ -43,6 +44,7 @@ class World {
   private readonly simpleBuildings=new THREE.Group();
   private readonly detail=new THREE.Group();
   private parked?:ReturnType<ReturnType<typeof createScenery>['dressStreets']>;
+  private readonly parkedBudget:BuildBudget={remaining:PARKED_CAR_LOD.buildsPerUpdate};
   private sky?:THREE.CanvasTexture;
   private skyHour=-1;
   private cycle?:DayNight;
@@ -181,7 +183,7 @@ class World {
     for(const plan of planEdgeSigns())signpost(scene,plan.position.x,plan.position.z,[plan.boundary?"FINE ZONA":"STRADA CHIUSA","TORNA INDIETRO"],plan.angle,"#755e46",plan.width,plan.height);
     decorateBuildings(this.detail);
     const signs=[...streetPlates.plates,...plannedSigns.signs,...planParkingSigns(),...planEdgeSigns(),...(noEntry?[noEntry]:[])];
-    const parked=dressStreets(this.detail,signs,undefined,frame.anchor);this.detail.remove(parked.group);this.parked=parked;
+    const parked=dressStreets(this.detail,signs,undefined,frame.anchor,undefined,this.parkedBudget);this.detail.remove(parked.group);this.parked=parked;
     const batch=(parent:THREE.Object3D)=>{
     parent.updateMatrixWorld(true);
     const batches=new Map<THREE.Material,THREE.BufferGeometry[]>();
@@ -221,6 +223,8 @@ class World {
     for(const child of [...this.scene.children])if(!(child instanceof THREE.Light))this.content.add(child);
     this.scene.add(this.content);
   }
+  /** Refills the parked-car build budget: once per rendered frame, however often updateFrame runs in it (#160). */
+  beginFrame(){this.parkedBudget.remaining=PARKED_CAR_LOD.buildsPerUpdate;}
   updateFrame(position:Point&{heading?:number}){this.frame.rebase(position);const offset=this.frame.contentOffset;this.content.position.set(offset.x,0,offset.z);this.cycle?.position(this.frame.toLocal(position),position.heading??0);this.parked?.update(position);}
   setDetail(enabled:boolean){this.detail.visible=enabled;this.simpleBuildings.visible=!enabled;}
   updateDaylight(hour:number) {

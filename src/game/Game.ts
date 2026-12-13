@@ -458,6 +458,7 @@ class Game {
       ? Math.min((time - this.previousTime) / 1000, 0.1)
       : 0;
     this.previousTime = time;
+    this.world.beginFrame();
     this.input.context=this.opening?'menu':this.screen==='atlas'?'atlas':this.screen==='running'?'driving':'menu';
     let actions = this.input.poll();
     if(this.opening){

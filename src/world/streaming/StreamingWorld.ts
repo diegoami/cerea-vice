@@ -34,9 +34,10 @@ export class StreamingWorld {
   this.updateDaylight(7);this.updateFrame(context.spawn);
  }
  private position(tile:RenderedTile){tile.group.position.set(tile.anchor.x-this.frame.origin.x,0,tile.anchor.z-this.frame.origin.z);const distance=distanceToBounds(this.near,tile.bounds);tile.group.visible=distance<=this.context.district.streaming!.loadRadius-45;tile.updatePlates(distance,this.near);}
+ /** Refills the parked-car build budget: once per rendered frame, however often updateFrame runs in it (#160). */
+ beginFrame(){this.parkedBudget.remaining=PARKED_CAR_LOD.buildsPerUpdate;}
  updateFrame(point:Point&{heading?:number}){this.near={x:point.x,z:point.z};this.frame.rebase(point);this.cycle?.position(this.frame.toLocal(point),point.heading??0);
-  // One parked-car build budget for the whole world each frame, spent by the nearest tiles first (#160).
-  this.parkedBudget.remaining=PARKED_CAR_LOD.buildsPerUpdate;
+  // The nearest tiles spend the shared parked-car build budget first (#160).
   for(const tile of [...this.stream.resident.values()].sort((a,b)=>distanceToBounds(this.near,a.bounds)-distanceToBounds(this.near,b.bounds)))this.position(tile);this.stream.update(point);}
  readyAt(point:Point){return this.stream.readyAt(point);}
  setDetail(enabled:boolean){this.detail=enabled;for(const tile of this.stream.resident.values())tile.setDetail(enabled);}

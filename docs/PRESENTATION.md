@@ -143,7 +143,8 @@ of the taxi is drawn in full, and goes back to its stand-in beyond 60 m, so no f
 car is ever further than 60 m away. A cell's full cars are merged by material, and a
 promoted car's stand-in is hidden by collapsing its triangles. At most three full cars
 are built per frame across the whole world, nearest first: streamed tiles share one
-budget (#160), refilled every frame and spent by the nearest tiles first; the others keep their stand-ins until their turn,
+budget (#160), refilled once per rendered frame however often the world updates in it,
+and spent by the nearest tiles first; the others keep their stand-ins until their turn,
 so driving into a full street spreads the work over several frames instead of one
 spike. Streamed tiles and the Cerea map both draw cars this way.
 
