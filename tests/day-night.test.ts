@@ -12,3 +12,16 @@ test('sun, moon, stars and illumination follow a repeating day and preserve east
  assert.equal(daylightAt(12),daylightAt(36));cycle.position({x:400,z:-200},0);assert.equal(cycle.group.position.x,400);cycle.dispose();assert.equal(cycle.group.parent,null);
  const south=new DayNight(scene,-34);south.update(12);assert.ok(south.sun.position.z<0);south.dispose();
 });
+
+test('the sky light comes from straight above wherever the taxi stands in the render frame (#151)',()=>{
+ // three.js takes a hemisphere light's direction from its world position; following the taxi turned it sideways.
+ const canvas=()=>({width:0,height:0,getContext:()=>new Proxy({}, {get:(_t,k)=>k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{},set:()=>true})});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:canvas}});
+ const scene=new THREE.Scene(),cycle=new DayNight(scene);
+ for(const point of [{x:0,z:0},{x:-120,z:-59},{x:300,z:-280}]){
+  cycle.position(point,.97);scene.updateMatrixWorld(true);
+  const up=new THREE.Vector3().setFromMatrixPosition(cycle.ambient.matrixWorld).normalize();
+  assert.ok(up.y>.999,`sky light from ${up.x.toFixed(2)},${up.y.toFixed(2)},${up.z.toFixed(2)} at ${point.x},${point.z}`);
+ }
+ cycle.dispose();assert.equal(cycle.ambient.parent,null,'removed with the cycle');
+});

@@ -95,8 +95,10 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  placeFigures(distantPeople,createDistantPerson);
  group.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material))o.material=materials.use(o.material);});
  const batch=(parent:THREE.Group,exclude?:THREE.Object3D[])=>{
-  parent.updateMatrixWorld(true);const groups=new Map<THREE.Material,THREE.BufferGeometry[]>(),originals:THREE.Mesh[]=[];
-  parent.traverse(o=>{if(!(o instanceof THREE.Mesh)||Array.isArray(o.material)||exclude?.some(e=>{let p:THREE.Object3D|null=o;while(p){if(p===e)return true;p=p.parent;}return false;}))return;const g=o.geometry.clone().applyMatrix4(o.matrixWorld),expanded=g.index?g.toNonIndexed():g;if(expanded!==g)g.dispose();const list=groups.get(o.material)??[];list.push(expanded);groups.set(o.material,list);originals.push(o);});
+  // Bake each mesh into the parent's own space, not world space: the merged mesh goes back under the
+  // parent, and once the tile is placed and drawn its world matrix holds the tile offset (#151).
+  parent.updateWorldMatrix(true,true);const toParent=parent.matrixWorld.clone().invert(),groups=new Map<THREE.Material,THREE.BufferGeometry[]>(),originals:THREE.Mesh[]=[];
+  parent.traverse(o=>{if(!(o instanceof THREE.Mesh)||Array.isArray(o.material)||exclude?.some(e=>{let p:THREE.Object3D|null=o;while(p){if(p===e)return true;p=p.parent;}return false;}))return;const g=o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toParent,o.matrixWorld)),expanded=g.index?g.toNonIndexed():g;if(expanded!==g)g.dispose();const list=groups.get(o.material)??[];list.push(expanded);groups.set(o.material,list);originals.push(o);});
   for(const [mat,geometries] of groups){const merged=mergeGeometries(geometries,false);if(!merged)throw new Error('Tile batch mismatch');parent.add(new THREE.Mesh(merged,mat));for(const g of geometries)g.dispose();}
   for(const m of originals){m.removeFromParent();m.geometry.dispose();}
  };

@@ -20,8 +20,11 @@ export class DayNight {
   for(let i=0;i<320;i++){const az=i*2.3999632297,y=.08+.91*((i*73%317)/317),r=Math.sqrt(1-y*y);positions.push(Math.sin(az)*r*1200,y*1200,Math.cos(az)*r*1200);const light=.6+(i%5)*.1;colours.push(light,light,Math.min(1,light+.08));}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
   this.stars=new THREE.Points(geometry,new THREE.PointsMaterial({size:1.6,sizeAttenuation:false,vertexColors:true,transparent:true,depthWrite:false,fog:false,toneMapped:false}));
-  this.group.add(this.sun,this.sun.target,this.moon,this.moon.target,this.ambient,this.sunDisc,this.moonDisc,this.stars,this.headlight,this.headlight.target);
-  this.headlight.position.set(0,1.1,0);scene.add(this.group);this.update(7);
+  this.group.add(this.sun,this.sun.target,this.moon,this.moon.target,this.sunDisc,this.moonDisc,this.stars,this.headlight,this.headlight.target);
+  // three.js takes a hemisphere light's "up" from its world position, so it stays at the scene root:
+  // inside the group that follows the taxi, the sky would come from the side, from wherever the taxi
+  // stands in the render frame (#151).
+  this.headlight.position.set(0,1.1,0);scene.add(this.group,this.ambient);this.update(7);
  }
  position(point:Point,heading=0){this.group.position.set(point.x,0,point.z);this.headlight.target.position.set(Math.sin(heading)*35,0,-Math.cos(heading)*35);}
  update(hour:number){
@@ -36,5 +39,5 @@ export class DayNight {
    g.addColorStop(0,'#'+top.getHexString());g.addColorStop(.52,'#'+horizon.getHexString());const glow=horizon.clone().lerp(new THREE.Color(0xb98b77),Math.max(0,1-Math.abs(day-.2)/.2));g.addColorStop(.64,'#'+glow.getHexString());g.addColorStop(1,'#172133');p.fillStyle=g;p.fillRect(0,0,16,128);this.sky.needsUpdate=true;
   }
  }
- dispose(){this.group.removeFromParent();this.stars.geometry.dispose();(this.stars.material as THREE.Material).dispose();for(const disc of [this.sunDisc,this.moonDisc]){disc.material.map?.dispose();disc.material.dispose();}this.sky.dispose();}
+ dispose(){this.group.removeFromParent();this.ambient.removeFromParent();this.stars.geometry.dispose();(this.stars.material as THREE.Material).dispose();for(const disc of [this.sunDisc,this.moonDisc]){disc.material.map?.dispose();disc.material.dispose();}this.sky.dispose();}
 }
