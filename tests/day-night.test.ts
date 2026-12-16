@@ -27,7 +27,14 @@ test('the sky light comes from straight above wherever the taxi stands in the re
   const lights:THREE.Light[]=[];scene.traverseVisible(o=>{if((o as THREE.Light).isLight)lights.push(o as THREE.Light);});
   const uploaded=new WebGLLights({has:()=>false} as unknown as ConstructorParameters<typeof WebGLLights>[0]),camera=new THREE.PerspectiveCamera();camera.updateMatrixWorld();
   uploaded.setup(lights);uploaded.setupView(lights,camera);
-  assert.equal(uploaded.state.hemi.length,1,'one sky light');const up=uploaded.state.hemi[0].direction as THREE.Vector3;
+  assert.equal(uploaded.state.hemi.length,1,'one sky light');const up=(uploaded.state.hemi[0].direction as THREE.Vector3).clone();
+  // A taxi camera turned to the taxi's heading and tilted down: the renderer must hand the shader world up
+  // in that camera's view space (#167). With the identity view above, a missing transform would go unseen.
+  const taxi=new THREE.PerspectiveCamera();taxi.position.set(point.x,1.3,point.z);taxi.rotation.set(-.2,-.97,0,'YXZ');taxi.updateMatrixWorld();
+  uploaded.setupView(lights,taxi);
+  const seen=uploaded.state.hemi[0].direction as THREE.Vector3,expected=new THREE.Vector3(0,1,0).transformDirection(taxi.matrixWorldInverse);
+  assert.ok(seen.distanceTo(expected)<1e-6,`taxi view: sky light ${seen.toArray().map(v=>v.toFixed(2))}, expected ${expected.toArray().map(v=>v.toFixed(2))}`);
+  assert.ok(Math.abs(expected.y-1)>.01,'the taxi camera really is turned, so this checks the transform');
   assert.ok(up.y>.999,`sky light from ${up.x.toFixed(2)},${up.y.toFixed(2)},${up.z.toFixed(2)} at ${point.x},${point.z}`);
  }
  cycle.dispose();assert.equal(cycle.ambient.parent,null,'removed with the cycle');
