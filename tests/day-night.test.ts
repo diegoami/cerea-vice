@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {DayNight,daylightAt} from '../src/world/DayNight';
+// three.js's own light set-up, so the test reads the direction the renderer uploads (#165).
+import {WebGLLights} from 'three/src/renderers/webgl/WebGLLights.js';
 test('sun, moon, stars and illumination follow a repeating day and preserve east/west',()=>{
  const canvas=()=>({width:0,height:0,getContext:()=>new Proxy({}, {get:(_t,k)=>k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{},set:()=>true})});
  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:canvas}});
@@ -15,12 +17,17 @@ test('sun, moon, stars and illumination follow a repeating day and preserve east
 
 test('the sky light comes from straight above wherever the taxi stands in the render frame (#151)',()=>{
  // three.js takes a hemisphere light's direction from its world position; following the taxi turned it sideways.
+ // The assertion reads what WebGLLights uploads, so a change in how three.js derives it is caught too.
  const canvas=()=>({width:0,height:0,getContext:()=>new Proxy({}, {get:(_t,k)=>k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{},set:()=>true})});
  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:canvas}});
  const scene=new THREE.Scene(),cycle=new DayNight(scene);
  for(const point of [{x:0,z:0},{x:-120,z:-59},{x:300,z:-280}]){
   cycle.position(point,.97);scene.updateMatrixWorld(true);
-  const up=new THREE.Vector3().setFromMatrixPosition(cycle.ambient.matrixWorld).normalize();
+  // An identity view, so the uploaded view-space direction is the world direction.
+  const lights:THREE.Light[]=[];scene.traverseVisible(o=>{if((o as THREE.Light).isLight)lights.push(o as THREE.Light);});
+  const uploaded=new WebGLLights({has:()=>false} as unknown as ConstructorParameters<typeof WebGLLights>[0]),camera=new THREE.PerspectiveCamera();camera.updateMatrixWorld();
+  uploaded.setup(lights);uploaded.setupView(lights,camera);
+  assert.equal(uploaded.state.hemi.length,1,'one sky light');const up=uploaded.state.hemi[0].direction as THREE.Vector3;
   assert.ok(up.y>.999,`sky light from ${up.x.toFixed(2)},${up.y.toFixed(2)},${up.z.toFixed(2)} at ${point.x},${point.z}`);
  }
  cycle.dispose();assert.equal(cycle.ambient.parent,null,'removed with the cycle');
