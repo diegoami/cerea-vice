@@ -117,3 +117,28 @@ test('full figures stand where the stand-ins stood on a tile already placed and 
   tile.dispose();
  }finally{if(had===undefined)delete g.document;}
 });
+
+test('full figures stand where the stand-ins stand after the render frame is rebased (#165)',async()=>{
+ // A rebase moves every tile group and calls updatePlates in the same tick, before anything is drawn,
+ // so the tile's stored world matrix still holds the old offset when the figures are built.
+ const {renderTile}=await import('../src/world/streaming/renderTile');const {TileMaterials}=await import('../src/world/streaming/TileMaterials');
+ const {PEOPLE_RADIUS}=await import('../src/world/streaming/TileStream');const {District}=await import('../src/world/district');
+ const {readFileSync}=await import('node:fs');
+ const g=globalThis as {document?:unknown};const had=g.document;
+ const context2d=new Proxy({},{get:(_t,k)=>k==='measureText'?()=>({width:10}):()=>{}, set:()=>true});
+ g.document??={createElement:()=>({width:0,height:0,getContext:()=>context2d})};
+ try{
+  const context=new District(JSON.parse(readFileSync('public/maps/veronese/manifest.json','utf8'))),ref=context.district.streaming!.tiles[0];
+  const flat=new THREE.MeshLambertMaterial(),surfaces={mats:[flat],groundMats:[flat],roof:flat};
+  const spot=(i:number)=>({x:ref.bounds.minX+60+i*20,z:ref.bounds.minZ+60,kind:'person' as const,angle:0});
+  const tile=renderTile(context,{version:1,id:ref.id,provenance:{} as never,buildings:[],roads:[],features:[],landmarks:[],bays:[],plates:[],boards:[],props:[0,1,2].map(spot)} as never,ref,surfaces as never,new TileMaterials());
+  const scene=new THREE.Scene();scene.add(tile.group);tile.group.position.set(-180,0,240);scene.updateMatrixWorld(true);
+  // The rebase: the group moves by 512 m, and the figures are built before the next draw.
+  tile.group.position.set(-180+512,0,240-512);tile.updatePlates(PEOPLE_RADIUS.show,{x:1e6,z:1e6});
+  scene.updateMatrixWorld(true);
+  const box=(name:string)=>new THREE.Box3().setFromObject(tile.group.getObjectByName(name)!).getCenter(new THREE.Vector3());
+  const full=box('near-people'),stand=box('distant-people');
+  assert.ok(full.distanceTo(stand)<1,`full figures at ${full.x.toFixed(1)},${full.z.toFixed(1)}, stand-ins at ${stand.x.toFixed(1)},${stand.z.toFixed(1)}`);
+  tile.dispose();
+ }finally{if(had===undefined)delete g.document;}
+});
