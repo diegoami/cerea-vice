@@ -984,7 +984,9 @@ test('the radio plays a chosen local folder, skips a broken track, survives a re
  const profile=await mkdtemp(path.join(tmpdir(),'cerea-radio-profile-'));
  const music=await mkdtemp(path.join(tmpdir(),'cerea-radio-music-'));
  const folder=path.basename(music);
- await writeFile(path.join(music,'01 Tone.wav'),toneWav());
+ // Long enough not to end during the checks: on relaunch the title screen's demo drive plays the radio as driving does,
+ // and a track that ends moves on to the broken one, whose skip notice replaces the library status (#142).
+ await writeFile(path.join(music,'01 Tone.wav'),toneWav(30));
  await writeFile(path.join(music,'02 Broken.mp3'),Buffer.from('this is not audio'));
  await writeFile(path.join(music,'notes.txt'),'ignored');
  const launch=()=>_electron.launch({args:[path.resolve('.'),'--district=harbor',`--user-data-dir=${profile}`,...(process.platform==='linux'?['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']:[])]});
@@ -1035,6 +1037,7 @@ test('the radio plays a chosen local folder, skips a broken track, survives a re
   // Relaunch: the folder choice and sound settings return from the profile.
   app=await launch();page=await app.firstWindow();page.on('pageerror',e=>errors.push(e.message));
   await page.locator('.radio-status').filter({hasText:'2 tracks'}).waitFor();
+  console.info({radioRelaunch:await page.evaluate(()=>({status:document.querySelector('.radio-status').textContent,sound:document.querySelector('#sound-state').textContent}))});
   assert.equal(await page.locator('[data-key=volume]').inputValue(),'0.5');assert.equal(await page.locator('[data-key=radioSource]').inputValue(),'folder');
   assert.match(await page.locator('#sound-state').innerText(),/^SOUND 50% · RADIO 1\/2 01 Tone$/);
   await app.close();
