@@ -129,6 +129,9 @@ it in Picture & Sound if needed.
 Pause, atlas, fare list, briefing and results fade all game sound to zero,
 including folder music, which pauses in place and resumes from the same point.
 Their clocks do not advance; nothing about the radio changes simulation time.
+The title screen's demo drive counts as driving: with the radio on, it plays
+the folder (or the built-in tune) like a drive, so the folder can already have
+moved on, or skipped an unplayable track, when Begin game is pressed (#142).
 
 ## Music folder: security model
 
