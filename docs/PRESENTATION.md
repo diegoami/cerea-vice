@@ -82,11 +82,17 @@ a terracotta planter sits at one edge. On streets at least 7 m wide, one slot in
 three has a small group at the opposite edge: two people facing each other, and
 sometimes a third joining from the kerb side. All of them face the middle of their
 group. A group is placed or left out as a whole. Placement is deterministic per tile,
-avoids buildings, bays, car carriageways and street-name plate and board
-sightlines, and plans the whole world in about 35 ms. Paving and bollards show in
+avoids buildings, bays and car carriageways, and plans the whole world in about 35 ms.
+It stands at least 6 m from every street-name plate and board and 3 m off the line
+from each one to the spot it is read from (#147). A tile plans at run time and sees
+only its own signs, so the tile tools bake each tile's `nearSigns`: the other tiles'
+signs whose clearance reaches the tile or the pedestrian streets it dresses, which can
+run past its edge (`src/world/streaming/nearSigns.ts`). A street drawn twice in
+OpenStreetMap over the same pair of nodes is dressed once. Paving and bollards show in
 both scenery presets; planters and people only with Detailed scenery. None of it is
 a collider. The town atlas fills these streets with stone colour and a dashed
-centre, with a key entry; the regional map is unchanged.
+centre. Its key lists them only on a town sheet that draws one; the regional map,
+and towns such as Cerea, leave them out.
 
 The data has none in Cerea. The 9.9 km of pedestrian streets are in Verona's centre
 (Via Giuseppe Mazzini, Corso Porta Borsari, Piazza Bra), Legnago (Via Duomo, Piazza della

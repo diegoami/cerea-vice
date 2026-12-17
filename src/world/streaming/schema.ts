@@ -1,6 +1,6 @@
 import type { Bounds, DistrictDefinition, MapBuilding, Point } from '../schema';
 import type { StreetPlatePlan } from '../streetPlates';
-import type { PropPlan } from '../Scenery';
+import type { PropPlan, Sightline } from '../Scenery';
 import type { DirectionRow } from '../directions';
 export interface Region {id:string;name:string;nodeIds:string[]}
 export interface Portal {from:string;to:string;nodeId:string}
@@ -17,6 +17,8 @@ export interface TilePayload {
  version:1;id:string;provenance:TileManifest['provenance'];
  buildings:MapBuilding[];roads:number[];features:number[];landmarks:number[];bays:number[];
  plates:StreetPlatePlan[];boards:RoadsideBoard[];props:PropPlan[];
+ /** Plates and boards of neighbouring tiles whose clearance reaches into this one (#147); omitted when none. */
+ nearSigns?:Sightline[];
  /** The water areas clipped to this tile, for drawing; collision uses the district's resident water shapes. */
  water?:{points:Point[];holes?:Point[][]}[];
  /** The squares (paved open ground) clipped to this tile, for drawing. */

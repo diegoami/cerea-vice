@@ -5,6 +5,7 @@ import {District,projectToSegment} from '../src/world/district.ts';
 import {createSigns} from '../src/world/signs.ts';
 import {createStreetPlates} from '../src/world/streetPlates.ts';
 import {createScenery} from '../src/world/Scenery.ts';
+import {pedestrianSegments,signsNear} from '../src/world/streaming/nearSigns.ts';
 const root=path.resolve(import.meta.dirname,'..');
 const data=JSON.parse(fs.readFileSync(path.join(root,'public/maps/cerea.json'),'utf8'));
 data.id='cerea-outskirts';data.name='Cerea outskirts · prototype';
@@ -60,6 +61,8 @@ data.features=data.features.flatMap(f=>f.points.slice(1).flatMap((b,i)=>{const a
 data.features.forEach((f,i)=>tile({x:(f.points[0].x+f.points[1].x)/2,z:(f.points[0].z+f.points[1].z)/2}).features.push(i));
 data.landmarks.forEach((p,i)=>tile(p).landmarks.push(i));data.parkingZones.forEach((p,i)=>tile(p).bays.push(i));
 for(const p of plates.plates)tile(p.position).plates.push(p);for(const p of boards)tile(p.position).boards.push(p);for(const p of props)tile(p).props.push(p);
+// Each tile keeps clear of its neighbours' signs too, when it dresses its pedestrian streets (#147).
+{const signs=[...plates.plates,...boards];for(const payload of tiles.values()){const [x,z]=payload.id.split('_').map(Number),near=signsNear({minX:x*size,maxX:(x+1)*size,minZ:z*size,maxZ:(z+1)*size},signs,pedestrianSegments(payload.roads.map(i=>data.roads[i]),id=>nodeMap.get(id)));if(near.length)payload.nearSigns=near;}}
 const output=path.join(root,'public/maps/cerea-outskirts');fs.mkdirSync(path.join(output,'tiles'),{recursive:true});
 const refs=[];
 for(const payload of [...tiles.values()].sort((a,b)=>a.id.localeCompare(b.id))){

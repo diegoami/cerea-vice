@@ -1,6 +1,7 @@
 import type {District} from './district';
 import {inRect,projectToSegment,roadWidth} from './district';
 import type {Point,Road} from './schema';
+import type {Sightline} from './Scenery';
 
 /**
  * Pedestrian streets (#95) stay drivable exactly as before. This module only
@@ -23,12 +24,22 @@ const FIRST_SLOT=9,SLOT_SPACING=18,ENTRANCE_SETBACK=6;
 const PERSON_MIN_WIDTH=7;
 /** Minimum spacing between planters and people, and from street-name plates and boards. */
 const ITEM_GAP=5,SIGN_GAP=6;
+/** Nothing stands within this of the line from a plate to the spot it is read from, as for roadside props (#147). */
+export const SIGHTLINE_GAP=3;
+/** A street drawn twice in OpenStreetMap (two ways on the same pair of nodes) is dressed once (#147). */
+const firstOfPair=new WeakMap<District,Map<string,number>>();
+function dressedIndex(context:District,road:Road){
+ let pairs=firstOfPair.get(context);
+ if(!pairs){pairs=new Map();context.roads.forEach((r,i)=>{if(!isPedestrianStreet(r))return;const key=[r.a,r.b].sort().join('|');if(!pairs!.has(key))pairs!.set(key,i);});firstOfPair.set(context,pairs);}
+ return pairs.get([road.a,road.b].sort().join('|'));
+}
 
 /**
  * Deterministic dressing for the given road indices (a tile's own roads).
- * `signs` are plate/board positions whose sightlines must stay clear.
+ * `signs` are the plates and boards whose places and sightlines must stay clear: a tile's own and,
+ * baked as `nearSigns`, those of neighbouring tiles that reach into it (#147).
  */
-export function planPedestrianStreets(context:District,roadIndices:readonly number[],signs:readonly Point[]=[]):PedestrianItem[]{
+export function planPedestrianStreets(context:District,roadIndices:readonly number[],signs:readonly Sightline[]=[]):PedestrianItem[]{
  const result:PedestrianItem[]=[];
  const carRoadAt=(p:Point)=>context.roadGrid.at(p,12).some(r=>{
   if(isPedestrianStreet(r))return false;
@@ -39,14 +50,17 @@ export function planPedestrianStreets(context:District,roadIndices:readonly numb
   context.buildings.at(p,1).some(b=>inRect(p,b,-.3))||
   context.parkingZones.some(b=>inRect(p,b,-2))||
   context.inWaterArea(p)||carRoadAt(p)||
-  signs.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<SIGN_GAP)||
+  signs.some(s=>{
+   if(Math.hypot(s.position.x-p.x,s.position.z-p.z)<SIGN_GAP)return true;
+   if(!s.viewpoint)return false;const q=projectToSegment(p,s.position,s.viewpoint);return Math.hypot(q.x-p.x,q.z-p.z)<SIGHTLINE_GAP;
+  })||
   (kind!=='bollard'&&result.some(q=>q.kind!=='bollard'&&Math.hypot(q.x-p.x,q.z-p.z)<ITEM_GAP));
  const add=(item:PedestrianItem)=>{if(!blocked(item,item.kind))result.push(item);};
  // A group stands or is left out as a whole, so nobody is left chatting to no one.
  const addGroup=(members:PedestrianItem[])=>{if(!members.some(m=>blocked(m,m.kind)))result.push(...members);};
  let groups=0;
  for(const index of [...roadIndices].sort((a,b)=>a-b)){
-  const road=context.roads[index];if(!road||!isPedestrianStreet(road))continue;
+  const road=context.roads[index];if(!road||!isPedestrianStreet(road)||dressedIndex(context,road)!==index)continue;
   const a=context.nodeById(road.a),b=context.nodeById(road.b),length=Math.hypot(b.x-a.x,b.z-a.z);if(length<1)continue;
   const ux=(b.x-a.x)/length,uz=(b.z-a.z)/length,nx=-uz,nz=ux,w=roadWidth(road),angle=Math.atan2(-uz,ux);
   const at=(t:number,side:number)=>({x:a.x+ux*t+nx*side,z:a.z+uz*t+nz*side});
