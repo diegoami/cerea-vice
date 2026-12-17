@@ -143,6 +143,51 @@ test('the opening record times boarding and payments, help by stage, and pilot e
  plain.observe(standard);assert.equal(plain.done,true);assert.match(plain.summary(),/^Playtest record · Standard opening · boarded 0:00 · first fare paid 0:00 · 0 information requests, 0 atlas looks\.$/);
 });
 
+test('the opening log tells complete, abandoned and in-progress openings apart, in whole seconds (#145)',()=>{
+ const storage=new Map<string,string>(),store={getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>void storage.set(k,v)};
+ const log=()=>JSON.parse(storage.get(OPENING_LOG_KEY)??'[]') as {started:string;seconds:number;ended:string}[];
+ let minute=0;const at=()=>new Date(Date.UTC(2026,11,2,10,minute++));
+ // Left at once: nothing to report, so nothing is kept, even when it is ended.
+ const idle=new OpeningRecord('standard','veronese',new Mission({seed:3}),at());idle.store(store);idle.end(store);
+ assert.deepEqual(log(),[],'a start with no time and no events is dropped');
+ // Driving without a passenger yet, then paused: in progress, seconds as the pause line shows them.
+ const m=new Mission({seed:3}),running=new OpeningRecord('standard','veronese',m,at());
+ running.tick(83.7);running.store(store);
+ assert.match(running.summary(),/no passenger yet \(1:23\)/);
+ assert.deepEqual(log().map(e=>[e.seconds,e.ended]),[[83,'in progress']]);
+ // More driving, then the session ends (main screen, a loaded save, a new start or closing the window).
+ running.tick(12.9);running.end(store);
+ assert.match(running.summary(),/no passenger yet \(1:36\)/);
+ assert.deepEqual(log().map(e=>[e.seconds,e.ended]),[[96,'abandoned']],'the entry is rewritten, not duplicated, with the time at the end');
+ running.tick(30);assert.ok(Math.abs(running.seconds-96.6)<1e-9,'an ended record stops counting');assert.equal(running.help('atlas'),false);
+ // A pilot left for another job and never paid is abandoned too, at the moment it ended.
+ const left=fresh(),exit=new OpeningRecord('first-fare','veronese',left,at());
+ exit.tick(40);left.requestFares(firstFareStart(context,pilot));left.acceptFare(left.fareBoard[1].id);assert.ok(exit.observe(left));exit.store(store);
+ exit.tick(25);exit.end(store);
+ // A completed opening stays complete when the session ends afterwards.
+ const s=new Mission({seed:3}),plain=new OpeningRecord('standard','veronese',s,at());
+ s.requestFares(context.spawn);s.acceptFare(s.fareBoard[0].id);s.serveAtStop(s.target!.bay,true);s.update(6,s.target!.bay,true);s.serveAtStop(s.target!.bay,true);
+ plain.tick(5);plain.observe(s);plain.store(store);plain.end(store);
+ assert.deepEqual(log().map(e=>[e.seconds,e.ended]),[[96,'abandoned'],[65,'abandoned'],[5,'complete']]);
+ // Twenty real records stay; empty starts never push them out.
+ for(let i=0;i<25;i++){const r=new OpeningRecord('standard','veronese',new Mission({seed:3}),at());if(i<22)r.tick(1);r.end(store);}
+ assert.equal(log().length,20);assert.ok(log().every(e=>e.seconds>=1));
+});
+
+test('the game ends the opening record when the session ends, and refreshes it on pause (#145)',async()=>{
+ const {createGame}=await import('../src/game/Game');const {Game}=createGame(context);
+ const calls:string[]=[],record={end:()=>calls.push('end'),store:()=>calls.push('store')};
+ const game=Object.create(Game.prototype) as any;
+ Object.assign(game,{screen:'running',openingRecord:record,releaseMouseLook:()=>{}});
+ game.pause();assert.equal(game.screen,'paused');assert.deepEqual(calls,['store'],'pausing writes the current time');
+ game.screen='atlas';game.pause();assert.deepEqual(calls,['store','store']);
+ // A new start ends the previous session's record before it begins its own.
+ const {createCar}=await import('../src/driving/Car');const {createParking}=await import('../src/navigation/Parking');const {BodyMotion}=await import('../src/presentation/Motion');
+ const noop=()=>{};Object.assign(game,{screen:'result',startMode:'standard',car:new (createCar(context).Car)(),parking:new (createParking(context).Parking)(),mission:new Mission(),motion:new BodyMotion(),
+  cockpit:{reset:noop,update:noop},sound:{unlock:noop},renderer:{domElement:{focus:noop}},restOverlay:{hidden:true},hud:{resetAtlasNotes:noop,forgetAtlasMarker:noop,setHint:noop}});
+ game.activate();assert.deepEqual(calls,['store','store','end']);assert.notEqual(game.openingRecord,record);
+});
+
 test('the briefing pilot button starts a fresh session at the bay; Begin game keeps the normal opening',async()=>{
  const {createGame}=await import('../src/game/Game');const {createCar}=await import('../src/driving/Car');const {createParking}=await import('../src/navigation/Parking');const {BodyMotion}=await import('../src/presentation/Motion');
  const {Game}=createGame(context),noop=()=>{};
