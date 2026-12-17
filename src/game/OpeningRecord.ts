@@ -6,9 +6,16 @@
  * and when the player asked for help. Time counts while driving or reading the
  * atlas or fare list, not while the pause menu is open. It never affects play,
  * fares or the atlas, and it is not part of a save.
+ *
+ * Each stored entry says how it ended (#145): `complete` once the opening is
+ * done, `abandoned` once the session ended without completing it (main screen,
+ * loading a save, a new start, closing the window), and `in progress` otherwise:
+ * a session still running, or one that closed without a chance to say so. A start
+ * left before any time counted or anything happened is not kept.
  */
 export type OpeningMode='standard'|'first-fare';
 export type OpeningStage='before boarding'|'first ride'|'return trip';
+export type OpeningEnd='complete'|'abandoned'|'in progress';
 export interface OpeningHelp {kind:'information'|'atlas';at:number;stage:OpeningStage}
 export interface OpeningRecordData {
   mode:OpeningMode;started:string;district:string;
@@ -17,6 +24,8 @@ export interface OpeningRecordData {
   leftPilot?:'before first fare'|'before return fare';
   help:OpeningHelp[];
 }
+/** A stored entry: the record, its whole seconds as the pause menu shows them, and how it ended. */
+export interface OpeningLogEntry extends OpeningRecordData {seconds:number;ended:OpeningEnd}
 /** What the record needs from the mission, so it can be tested without a game. */
 export interface OpeningProgress {seatedIdentity:string;completedFares:number;firstFareStep:number|null}
 export const OPENING_LOG_KEY='cerea-opening-log';
@@ -29,6 +38,7 @@ export class OpeningRecord {
   readonly data:OpeningRecordData;
   private step:number|null;
   private fares:number;
+  private abandoned=false;
   constructor(mode:OpeningMode,district:string,progress:OpeningProgress,now=new Date()){
     this.data={mode,started:now.toISOString(),district,help:[]};
     this.step=progress.firstFareStep;this.fares=progress.completedFares;
@@ -40,14 +50,17 @@ export class OpeningRecord {
     return d.mode==='standard'||d.returnPaid!==undefined||d.leftPilot!==undefined;
   }
   get stage():OpeningStage{return this.data.boarded===undefined?'before boarding':this.data.paid===undefined?'first ride':'return trip';}
-  tick(dt:number){if(!this.done&&Number.isFinite(dt)&&dt>0)this.seconds+=dt;}
+  get ended():OpeningEnd{return this.done?'complete':this.abandoned?'abandoned':'in progress';}
+  /** Nothing to report: no time counted and nothing happened. */
+  get empty(){const d=this.data;return Math.floor(this.seconds)===0&&d.boarded===undefined&&d.paid===undefined&&d.leftPilot===undefined&&d.help.length===0;}
+  tick(dt:number){if(!this.done&&!this.abandoned&&Number.isFinite(dt)&&dt>0)this.seconds+=dt;}
   help(kind:OpeningHelp['kind']){
-    if(this.done||this.data.help.length>=HELP_LIMIT)return false;
+    if(this.done||this.abandoned||this.data.help.length>=HELP_LIMIT)return false;
     this.data.help.push({kind,at:Math.round(this.seconds),stage:this.stage});return true;
   }
   /** Returns true when something new was recorded. */
   observe(progress:OpeningProgress){
-    if(this.done)return false;
+    if(this.done||this.abandoned)return false;
     const d=this.data,at=Math.round(this.seconds);let changed=false;
     if(d.boarded===undefined&&progress.seatedIdentity){d.boarded=at;changed=true;}
     const paid=progress.completedFares>this.fares;
@@ -70,13 +83,19 @@ export class OpeningRecord {
     parts.push(`${info} information request${info===1?'':'s'}, ${atlas} atlas look${atlas===1?'':'s'}`);
     return `Playtest record · ${parts.join(' · ')}.`;
   }
-  /** Keeps the most recent records in browser storage for the playtest observer. */
+  /** The session ended before the opening was complete; the record stops and is stored as abandoned. */
+  end(storage:Pick<Storage,'getItem'|'setItem'>|undefined=globalThis.localStorage){
+    if(!this.done)this.abandoned=true;
+    this.store(storage);
+  }
+  /** Keeps the most recent records in browser storage for the playtest observer. An empty record is left out. */
   store(storage:Pick<Storage,'getItem'|'setItem'>|undefined=globalThis.localStorage){
     if(!storage)return;
     try{
       let log:unknown;try{log=JSON.parse(storage.getItem(OPENING_LOG_KEY)??'[]');}catch{log=[];}
       const entries=(Array.isArray(log)?log:[]).filter((e:any)=>e&&e.started!==this.data.started);
-      entries.push({...this.data,seconds:Math.round(this.seconds)});
+      // Whole seconds, as the pause menu's clock shows them.
+      if(!this.empty)entries.push({...this.data,seconds:Math.floor(this.seconds),ended:this.ended} satisfies OpeningLogEntry);
       storage.setItem(OPENING_LOG_KEY,JSON.stringify(entries.slice(-LOG_LIMIT)));
     }catch{/* The record is optional; play never depends on storage. */}
   }

@@ -149,7 +149,7 @@ class Game {
     });
     window.addEventListener("pointerdown",()=>this.sound.unlock());
     window.addEventListener("keydown",()=>this.sound.unlock());
-    window.addEventListener("pagehide",()=>{this.renderer.setAnimationLoop(null);this.traffic?.dispose();this.opening?.dispose();this.sound.dispose();this.world.dispose();},{once:true});
+    window.addEventListener("pagehide",()=>{this.openingRecord?.end();this.renderer.setAnimationLoop(null);this.traffic?.dispose();this.opening?.dispose();this.sound.dispose();this.world.dispose();},{once:true});
     this.resize();
     window.addEventListener("resize", () => this.resize());
     this.watchPixelRatio();
@@ -203,6 +203,8 @@ class Game {
     if (this.screen === "running" || this.screen === "atlas" || this.screen==='fares') {
       this.screen = "paused";
       this.accumulator = 0;
+      // The log matches the pause menu's record line from the moment it opens (#145).
+      this.openingRecord?.store();
       this.releaseMouseLook();
     }
   }
@@ -233,8 +235,8 @@ class Game {
       }
       this.hud.resetAtlasNotes();
       if(startPlace){this.hud.forgetAtlasMarker(this.car);this.mission.notice=`Starting at ${startPlace.name}. ${this.mission.notice}`;}
+      this.openingRecord?.end();
       this.openingRecord=this.mission.taxiMode?new OpeningRecord(pilot?'first-fare':'standard',district.id,this.mission):undefined;
-      this.openingRecord?.store();
       this.cockpit.reset();
       this.motion.reset();
       this.hud.setHint(this.mission.notice);
@@ -401,7 +403,7 @@ class Game {
     this.hasStarted=false;this.leavePending=false;this.savedThisPause=false;
     this.mainScreenButton.textContent='Main screen';this.saveStatus.textContent='';
     this.sleepUntil=0;this.traffic?.clear();
-    this.mission.reset();this.parking.reset();this.openingRecord=undefined;this.startMode='standard';
+    this.mission.reset();this.parking.reset();this.openingRecord?.end();this.openingRecord=undefined;this.startMode='standard';
     this.hud.resetAtlasNotes();
     this.opening=new Opening(this.root,context,this.input.bindings,true);
     this.focusWorldChoice=true;
@@ -419,7 +421,7 @@ class Game {
       if(!text){status.textContent=this.mission.endless?'No saved game for this map yet.':'No saved shift for this district yet.';return;}
       const value=decodeSave(context,text);this.sleepUntil=0;if(this.restOverlay)this.restOverlay.hidden=true;this.traffic?.clear();
       if(this.opening){this.opening.dispose();this.opening=undefined;this.demo=undefined;}
-      this.mission.restore(value.mission);Object.assign(this.car,value.car);this.openingRecord=undefined;
+      this.mission.restore(value.mission);Object.assign(this.car,value.car);this.openingRecord?.end();this.openingRecord=undefined;
       this.parking.reset();this.parking.unsafeStops=value.unsafeStops;this.parking.update(0,this.car,this.car.speed);
       this.hud.restoreAtlas(value.atlas);this.world.updateFrame(this.car);
       this.cockpit.reset();this.motion.reset();this.cockpit.update(1,this.car,0);

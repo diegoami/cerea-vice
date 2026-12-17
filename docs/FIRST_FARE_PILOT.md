@@ -66,7 +66,20 @@ first payment in the standard opening. In the pilot it is complete after the ret
 fare, or after the player chose another job. Each information request and atlas
 opening is noted with its stage: *before boarding*, *first ride* or *return trip*.
 The last 20 records are kept in browser storage under `cerea-opening-log`, as JSON
-with the exact seconds and help events. A loaded save has no record.
+with the help events and `seconds`: whole seconds, as the pause menu shows them.
+A loaded save has no record.
+
+Each entry also says how the opening ended (#145):
+
+- `complete`: the opening is complete, as above. Its `seconds` stop there.
+- `abandoned`: the session ended before that, by **Main screen**, loading a save,
+  starting again or closing the window. Its `seconds` are the time when it ended.
+- `in progress`: the session is still running, or it closed without a chance to
+  say so (a crash, or a killed process). Its `seconds` are from the last time it
+  was written: on every pause, boarding, payment, pilot exit and help request.
+
+A start left before any time counted, and before any help or passenger, is not
+kept, so it never pushes a real record out of the 20.
 
 ## How to run the comparison
 
@@ -76,6 +89,7 @@ With first-time players on keyboard and on a standard controller:
    the pilot or mention the church.
 2. Note the pause-menu record (or copy `cerea-opening-log` from the browser or
    desktop DevTools console with `localStorage.getItem('cerea-opening-log')`).
+   Pause, or go to the main screen, before copying, so the entry is current.
 3. Note where players hesitate or ask the observer for help, beyond the in-game
    help the record already counts.
 4. During the return ride, note whether the player says they recognise the place

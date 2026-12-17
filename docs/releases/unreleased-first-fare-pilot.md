@@ -11,6 +11,9 @@ untouched.
 Every fresh taxi session now keeps a playtest record. The pause menu shows time to
 first boarding and payment, the pilot's return fare, and information and atlas use
 by stage. The last 20 records are kept in browser storage (`cerea-opening-log`).
+Each says whether the opening was completed, abandoned or is still in progress,
+with its time in the same whole seconds as the pause menu. Starts left at once
+are not kept (#145).
 
 Saves gain an optional `pilotStep` only during the pilot. Map manifests, map
 signatures and existing saves are unchanged. See
