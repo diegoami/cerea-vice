@@ -1,4 +1,5 @@
-// Re-plan the roadside props baked into a tiled map's tiles, leaving everything else as it is.
+// Re-plan the roadside props baked into a tiled map's tiles, and the neighbouring signs each tile must keep
+// clear (nearSigns, #147), leaving everything else as it is.
 //   node --import tsx tools/replan-props.mjs public/maps/<id> [--check]
 // Props (trees, lamps, parked cars, bystanders) are scenery: they are not part of the map signature
 // (src/game/Save.ts leaves the tile list out), so refreshing them keeps saves loading. The manifest is
@@ -8,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {District} from '../src/world/district.ts';
 import {createScenery} from '../src/world/Scenery.ts';
+import {pedestrianSegments,signsNear} from '../src/world/streaming/nearSigns.ts';
 
 const [dir,...flags]=process.argv.slice(2),check=flags.includes('--check');
 if(!dir){console.error('usage: node --import tsx tools/replan-props.mjs <map dir> [--check]');process.exit(2);}
@@ -28,7 +30,8 @@ let outside=0;for(const p of props){const t=owner(p);if(t)t.props.push(p);else o
 let changed=0,before=0;
 for(const t of tiles){
  before+=t.payload.props.length;
- const text=JSON.stringify({...t.payload,props:t.props})+'\n';
+ const {nearSigns:_old,...rest}=t.payload,near=signsNear(t.ref.bounds,signs,pedestrianSegments(t.payload.roads.map(i=>context.roads[i]),id=>context.nodeById(id))),next={...rest,props:t.props};if(near.length)next.nearSigns=near;
+ const text=JSON.stringify(next)+'\n';
  if(text===t.text)continue;
  changed++;if(check)continue;
  fs.writeFileSync(t.file,text);t.ref.bytes=Buffer.byteLength(text);

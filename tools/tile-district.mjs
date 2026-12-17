@@ -10,6 +10,7 @@ import {District,projectToSegment} from '../src/world/district.ts';
 import {createSigns} from '../src/world/signs.ts';
 import {createStreetPlates} from '../src/world/streetPlates.ts';
 import {createScenery} from '../src/world/Scenery.ts';
+import {pedestrianSegments,signsNear} from '../src/world/streaming/nearSigns.ts';
 
 const [input,outputDir,sidecarFile]=process.argv.slice(2);
 if(!input||!outputDir){console.error('usage: node --import tsx tools/tile-district.mjs <district.json> <output dir> [<sidecar.json>]');process.exit(2);}
@@ -64,6 +65,8 @@ for(const [list,key] of [[data.waterAreas??[],'water'],[data.pavedAreas??[],'pav
   for(const polygon of clipping.intersection([[ring(area.points),...(area.holes??[]).map(ring)]],cell))(tiles.get(id)[key]??=[]).push({points:back(polygon[0]),...(polygon.length>1?{holes:polygon.slice(1).map(back)}:{})});
  }
 }
+// Each tile keeps clear of its neighbours' signs too, when it dresses its pedestrian streets (#147).
+{const signs=[...plates.plates,...boards];for(const payload of tiles.values()){const [x,z]=payload.id.split('_').map(Number),near=signsNear({minX:x*size,maxX:(x+1)*size,minZ:z*size,maxZ:(z+1)*size},signs,pedestrianSegments(payload.roads.map(i=>data.roads[i]),id=>nodeMap.get(id)));if(near.length)payload.nearSigns=near;}}
 // Replace only this tool's own output (the tiles folder; manifest.json is overwritten below), never
 // anything else in the folder (#81).
 fs.rmSync(path.join(outputDir,'tiles'),{recursive:true,force:true});fs.mkdirSync(path.join(outputDir,'tiles'),{recursive:true});

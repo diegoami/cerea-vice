@@ -13,7 +13,7 @@ export async function loadTile(context:District,ref:TileRef,read:(url:URL)=>Prom
  }));
  const joined=context.district.streaming!.joinedGateways??[];
  return {version:1,id:ref.id,provenance:context.district.streaming!.provenance,ground:parts.some(p=>p.ground==='town')?'town':'rural',
-  buildings:parts.flatMap(p=>p.buildings),roads:parts.flatMap(p=>p.roads),features:parts.flatMap(p=>p.features),landmarks:parts.flatMap(p=>p.landmarks),bays:parts.flatMap(p=>p.bays),plates:parts.flatMap(p=>p.plates),props:parts.flatMap(p=>p.props),water:parts.flatMap(p=>p.water??[]),paved:parts.flatMap(p=>p.paved??[]),
+  buildings:parts.flatMap(p=>p.buildings),roads:parts.flatMap(p=>p.roads),features:parts.flatMap(p=>p.features),landmarks:parts.flatMap(p=>p.landmarks),bays:parts.flatMap(p=>p.bays),plates:parts.flatMap(p=>p.plates),props:parts.flatMap(p=>p.props),nearSigns:parts.flatMap(p=>p.nearSigns??[]),water:parts.flatMap(p=>p.water??[]),paved:parts.flatMap(p=>p.paved??[]),
   boards:parts.flatMap(p=>p.boards).filter(b=>!(b.rows.includes('END OF MAPPED ROAD')&&joined.some(g=>Math.hypot(g.x-b.position.x,g.z-b.position.z)<40))),
  };
 }

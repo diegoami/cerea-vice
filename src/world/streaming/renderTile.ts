@@ -23,6 +23,8 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  const owns=(p:Point)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&p.x>=ref.bounds.minX&&p.x<ref.bounds.maxX&&p.z>=ref.bounds.minZ&&p.z<ref.bounds.maxZ;
  for(const list of [payload.buildings,payload.props])if(!Array.isArray(list)||list.some(p=>!owns(p)))throw new Error('Invalid tile owner');
  for(const list of [payload.plates,payload.boards])if(!Array.isArray(list)||list.some(p=>!owns(p.position)))throw new Error('Invalid sign owner');
+ const finite=(p:Point|undefined)=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+ if(payload.nearSigns!==undefined&&(!Array.isArray(payload.nearSigns)||payload.nearSigns.some(s=>!finite(s?.position)||(s.viewpoint!==undefined&&!finite(s.viewpoint)))))throw new Error('Invalid near signs');
  for(const [indices,items] of [[payload.roads,context.roads],[payload.features,context.district.features],[payload.landmarks,context.landmarks],[payload.bays,context.parkingZones]] as const)if(!Array.isArray(indices)||indices.some(i=>!Number.isSafeInteger(i)||i<0||i>=items.length))throw new Error('Invalid tile reference');
  const midpoint=(a:Point,b:Point)=>({x:(a.x+b.x)/2,z:(a.z+b.z)/2});
  for(const i of payload.roads){const r=context.roads[i];if(!owns(midpoint(context.nodeById(r.a),context.nodeById(r.b))))throw new Error('Invalid road owner');}
@@ -77,7 +79,7 @@ export function renderTile(context:District,payload:TilePayload,ref:TileRef,surf
  for(const p of [...payload.boards.flatMap(raw=>{const p=present(raw);return p?[p]:[];}),...present.additional(ref.bounds)]){const q=local(p.position);if(p.mounted)sign(group,q.x,p.height,q.z,p.rows,p.width,p.angle,p.color);else signpost(group,q.x,q.z,p.rows,p.angle,p.color,p.width,p.height);}
  // Pedestrian-street furniture is scenery only: bollards in both presets, planters and people with detail.
  const figures:{x:number;z:number;angle:number;identity:string}[]=[];
- for(const item of planPedestrianStreets(context,payload.roads,[...payload.plates,...payload.boards].map(s=>s.position))){
+ for(const item of planPedestrianStreets(context,payload.roads,[...payload.plates,...payload.boards,...(payload.nearSigns??[])])){
   const q=local(item);
   if(item.kind==='bollard'){box(group,q.x,.45,q.z,.22,.9,.22,pedestrianFurniture.bollard);box(group,q.x,.93,q.z,.26,.08,.26,pedestrianFurniture.bollardCap);continue;}
   if(item.kind==='person'){figures.push({...q,angle:item.angle,identity:`pedestrian:${item.road}:${item.x.toFixed(1)}/${item.z.toFixed(1)}`});continue;}
