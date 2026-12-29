@@ -1,7 +1,7 @@
 # Cerea Vice — driving and navigation prototype
 
 [Play in your browser](https://diegoami.github.io/cerea-vice/) ·
-[Illustrated player guide](https://diegoami.github.io/home/guides/cerea-vice/)
+[Illustrated player guide](https://diegoami.github.io/guides/cerea-vice/)
 
 [Game vision](VISION.md) defines the direction and scope. [Loadable districts](MAPS.md) describes the map format, sources and the new real-place pilot.
 
